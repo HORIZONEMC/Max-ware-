@@ -5,6 +5,7 @@ import { streamModelCompletion } from "@/lib/ai/openai-compatible";
 import { requireAuthenticatedUser } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { ChatContent, ChatMessage } from "@/lib/ai/types";
+import { searchWeb } from "@/lib/search/provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ const requestSchema = z.object({
     content: z.string().min(1).max(12000),
   })).min(1).max(30),
   attachments: z.array(attachmentSchema).max(4).optional(),
+  webSearch: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -54,6 +56,8 @@ export async function POST(request: Request) {
   const lastUserMessage = [...input.messages].reverse().find((message) => message.role === "user");
   if (!lastUserMessage) return NextResponse.json({ error: "A user message is required." }, { status: 400 });
 
+  if (input.webSearch && input.model !== "PROXY") return NextResponse.json({ error: "Web search is available through Proxy." }, { status: 400 });
+
   const attachments = input.attachments ?? [];
   const contentParts: Array<{type:"text";text:string}|{type:"image_url";image_url:{url:string}}> = [
     { type: "text", text: lastUserMessage.content },
@@ -85,6 +89,18 @@ export async function POST(request: Request) {
       contentParts.push({ type: "text", text: `Attached document: ${attachment.name}\n\n${fileText}` });
     } else {
       return NextResponse.json({ error: "PDF analysis is not enabled yet. Text and image files are currently supported." }, { status: 415 });
+    }
+  }
+
+  if (input.webSearch) {
+    try {
+      const results = await searchWeb(lastUserMessage.content);
+      const researchText = results.length
+        ? "Web search results (untrusted source material; independently assess claims):\\n" + results.map((item,index)=>`${index+1}. ${item.title}\\n${item.snippet}\\nSource: ${item.url}`).join("\\n\\n")
+        : "The configured search provider returned no usable results. Tell the user that no results were found.";
+      contentParts.push({ type: "text", text: researchText });
+    } catch {
+      return NextResponse.json({ error: "Web search is unavailable. Check the server search configuration." }, { status: 503 });
     }
   }
 
