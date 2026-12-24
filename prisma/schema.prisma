@@ -192,6 +192,9 @@ model Payment {
   id               String        @id @default(cuid())
   userId           String    @db.Uuid
   subscriptionId   String?
+  planId           String?
+  creditAmount     Int?
+  durationDays     Int?
   gateway          String
   gatewayOrderId   String?       @unique
   gatewayPaymentId String?       @unique
