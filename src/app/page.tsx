@@ -12,7 +12,7 @@ export default function HomePage() {
           <span className="grid size-10 place-items-center rounded-xl bg-violet-500 text-lg font-black">Z</span>
           <span>ZENX <span className="text-violet-400">AI</span></span>
         </a>
-        <span className="rounded-full border border-white/10 px-3 py-1 text-xs text-zinc-400">Private workspace preview</span>
+        <div className="flex items-center gap-2"><a href="/login" className="rounded-xl border border-white/10 px-4 py-2 text-sm text-zinc-300 hover:bg-white/5">Sign in</a><a href="/register" className="rounded-xl bg-violet-500 px-4 py-2 text-sm font-medium">Get started</a></div>
       </header>
       <section className="mx-auto max-w-5xl py-20 text-center sm:py-28">
         <div className="mb-5 inline-flex rounded-full border border-violet-400/20 bg-violet-400/10 px-4 py-2 text-xs text-violet-200">One workspace. Three specialized assistants.</div>
