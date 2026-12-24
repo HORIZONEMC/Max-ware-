@@ -32,6 +32,7 @@ async function getModelConfig(model: ModelId) {
     systemPrompt: string;
     temperature: number;
     maxTokens: number;
+    contextWindow: number;
     endpoint: string;
     modelIdentifier: string;
     apiKeyRef: string | null;
@@ -40,7 +41,7 @@ async function getModelConfig(model: ModelId) {
   try {
     const admin = createSupabaseAdminClient();
     const { data } = await admin.from("ModelConfig")
-      .select("enabled,systemPrompt,temperature,maxTokens,endpoint,modelIdentifier,apiKeyRef")
+      .select("enabled,systemPrompt,temperature,maxTokens,contextWindow,endpoint,modelIdentifier,apiKeyRef")
       .eq("type", model)
       .maybeSingle();
     if (data) saved = data;
@@ -74,6 +75,7 @@ async function getModelConfig(model: ModelId) {
     systemPrompt: `${saved?.systemPrompt ?? PERSONA_PROMPTS[model]}\n\nPlatform safety baseline: ${SAFETY_BASELINE}`,
     temperature: saved?.temperature ?? (model === "BROXY" ? 0.4 : model === "PROXY" ? 0.8 : 0.7),
     maxTokens: saved?.maxTokens ?? (model === "BROXY" || model === "PROXY" ? 8192 : 4096),
+    contextWindow: saved?.contextWindow ?? (model === "BROXY" ? 32768 : 8192),
   };
 }
 
@@ -83,6 +85,19 @@ export async function* streamModelCompletion(
   signal?: AbortSignal,
 ): AsyncGenerator<string> {
   const config = await getModelConfig(model);
+  const maxInputChars = config.contextWindow * 4;
+  let usedChars = 0;
+  const selectedMessages: ChatMessage[] = [];
+  for (const message of [...messages].reverse()) {
+    const size = typeof message.content === "string"
+      ? message.content.length
+      : message.content.reduce((total, part) => total + (part.type === "text" ? part.text.length : 1200), 0);
+    if (usedChars + size > maxInputChars) break;
+    selectedMessages.push(message);
+    usedChars += size;
+  }
+  selectedMessages.reverse();
+
   const upstream = await fetch(config.completionUrl, {
     method: "POST",
     headers: {
@@ -91,7 +106,7 @@ export async function* streamModelCompletion(
     },
     body: JSON.stringify({
       model: config.modelName,
-      messages: [{ role: "system", content: config.systemPrompt }, ...messages],
+      messages: [{ role: "system", content: config.systemPrompt }, ...selectedMessages],
       temperature: config.temperature,
       max_tokens: config.maxTokens,
       stream: true,
