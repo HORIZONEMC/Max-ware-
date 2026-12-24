@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const response = NextResponse.json({ success: true, expiresInSeconds: 1800 });
   response.cookies.set("zenx_owner_device", token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV !== "development",
     sameSite: "strict",
     path: "/api/owner",
     maxAge: 1800,
