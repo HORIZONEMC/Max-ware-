@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   if (!owner) return NextResponse.json({ error: "Owner authorization failed." }, { status: 403 });
 
   const url = new URL(request.url);
-  const query = (url.searchParams.get("q") ?? "").trim().replace(/[,%()]/g, "").slice(0, 80);
+  const query = (url.searchParams.get("q") ?? "").trim().replace(/[^a-zA-Z0-9@._+\-\s]/g, "").slice(0, 80);
   const admin = createSupabaseAdminClient();
   let builder = admin.from("profiles").select("id,name,email,phone,role,status,credits,createdAt")
     .order("createdAt", { ascending: false }).limit(100);
