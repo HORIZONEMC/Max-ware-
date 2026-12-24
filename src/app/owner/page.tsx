@@ -9,7 +9,19 @@ export default function OwnerPage() {
   const [deviceToken,setDeviceToken] = useState("");
   const [analytics,setAnalytics] = useState<Analytics|null>(null);
   const [error,setError] = useState("");
+  const [notice,setNotice] = useState("");
   const [busy,setBusy] = useState(false);
+
+  async function bootstrap() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/owner/bootstrap",{method:"POST",headers:{"x-owner-device-token":deviceToken}});
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Owner activation failed.");
+      setNotice(payload.message ?? "Owner account activated.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Owner activation failed."); }
+    finally { setBusy(false); }
+  }
 
   async function load() {
     setBusy(true); setError("");
@@ -33,7 +45,9 @@ export default function OwnerPage() {
       <h1 className="text-3xl font-semibold">Owner control center</h1>
       <p className="mt-2 text-sm leading-6 text-zinc-400">Access requires the verified allowlisted email and phone, an OWNER database role, and the registered device token. The token is held only in this page's memory.</p>
       <label className="mt-7 block text-sm text-zinc-300">Registered device token<input type="password" autoComplete="off" value={deviceToken} onChange={event=>setDeviceToken(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 outline-none focus:border-violet-400"/></label>
-      <button onClick={load} disabled={busy||deviceToken.length<32} className="mt-4 w-full rounded-xl bg-violet-500 px-4 py-3 font-medium disabled:opacity-50">{busy?"Verifying…":"Verify and load analytics"}</button>
+      <button onClick={bootstrap} disabled={busy||deviceToken.length<32} className="mt-4 w-full rounded-xl border border-white/10 px-4 py-3 text-sm disabled:opacity-50">{busy?"Verifying…":"Activate first owner account"}</button>
+      <button onClick={load} disabled={busy||deviceToken.length<32} className="mt-2 w-full rounded-xl bg-violet-500 px-4 py-3 font-medium disabled:opacity-50">{busy?"Verifying…":"Verify and load analytics"}</button>
+      {notice && <p role="status" className="mt-4 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</p>}
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
     </section>
     {analytics && <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
