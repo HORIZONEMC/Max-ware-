@@ -1,0 +1,118 @@
+"use client";
+
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import type { ModelId } from "@/lib/ai/types";
+
+type Message = { role: "user" | "assistant"; content: string };
+const models: { id: ModelId; name: string; subtitle: string }[] = [
+  { id: "ZENGPT", name: "ZenGPT", subtitle: "Fast and conversational" },
+  { id: "BROXY", name: "Broxy", subtitle: "Deep analysis and writing" },
+  { id: "PROXY", name: "Proxy", subtitle: "Creative and multimodal-ready" },
+];
+
+export default function ChatPage() {
+  const router = useRouter();
+  const [model,setModel] = useState<ModelId>("ZENGPT");
+  const [messages,setMessages] = useState<Message[]>([]);
+  const [input,setInput] = useState("");
+  const [busy,setBusy] = useState(false);
+  const [email,setEmail] = useState("");
+  const [error,setError] = useState("");
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    getSupabaseBrowserClient().auth.getUser().then(({data}) => {
+      if (!active) return;
+      if (!data.user) router.replace("/login");
+      else setEmail(data.user.email ?? data.user.phone ?? "Account");
+    }).catch(() => router.replace("/login"));
+    return () => { active = false; };
+  },[router]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({behavior:"smooth"}); },[messages]);
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = input.trim();
+    if (!text || busy) return;
+    const nextMessages: Message[] = [...messages,{role:"user",content:text}];
+    setMessages([...nextMessages,{role:"assistant",content:""}]);
+    setInput("");
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/chat",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model,messages:nextMessages}),
+      });
+      if (!response.ok || !response.body) {
+        const payload = await response.json().catch(()=>({}));
+        throw new Error(payload.error ?? "Unable to start this conversation.");
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const {value,done} = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value,{stream:true});
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue;
+          const raw = line.slice(5).trim();
+          if (!raw || raw === "[DONE]") continue;
+          const eventData = JSON.parse(raw) as {delta?:string;error?:string};
+          if (eventData.error) throw new Error(eventData.error);
+          if (eventData.delta) {
+            setMessages(current => {
+              const copy = [...current];
+              const last = copy[copy.length-1];
+              if (last?.role === "assistant") copy[copy.length-1] = {...last,content:last.content+eventData.delta};
+              return copy;
+            });
+          }
+        }
+      }
+    } catch (err) {
+      const textError = err instanceof Error ? err.message : "Something went wrong.";
+      setError(textError);
+      setMessages(current => current.map((item,index) => index===current.length-1 && item.role==="assistant" && !item.content ? {...item,content:"The response could not be completed."} : item));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    await getSupabaseBrowserClient().auth.signOut();
+    router.replace("/login");
+  }
+
+  return <main className="flex min-h-screen flex-col">
+    <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-7">
+      <a href="/" className="font-semibold">ZENX <span className="text-violet-400">AI</span></a>
+      <div className="flex items-center gap-3 text-xs text-zinc-400"><span className="hidden sm:inline">{email}</span><button onClick={signOut} className="rounded-lg border border-white/10 px-3 py-2 hover:bg-white/5">Sign out</button></div>
+    </header>
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4">
+      <div className="flex flex-wrap gap-2 py-5">
+        {models.map(item=><button key={item.id} onClick={()=>setModel(item.id)} className={model===item.id?"rounded-xl border border-violet-400/50 bg-violet-500/15 px-4 py-2 text-left":"rounded-xl border border-white/10 px-4 py-2 text-left hover:bg-white/5"}>
+          <span className="block text-sm font-medium">{item.name}</span><span className="block text-xs text-zinc-500">{item.subtitle}</span>
+        </button>)}
+      </div>
+      <section aria-live="polite" className="flex-1 space-y-5 pb-8">
+        {messages.length===0 && <div className="grid min-h-[45vh] place-items-center text-center"><div><div className="text-4xl font-semibold">What can I help with?</div><p className="mt-3 text-sm text-zinc-500">You are chatting with {models.find(item=>item.id===model)?.name}.</p></div></div>}
+        {messages.map((item,index)=><div key={index} className={item.role==="user"?"ml-auto max-w-[85%] rounded-2xl bg-violet-500/20 px-4 py-3":"max-w-[90%] whitespace-pre-wrap rounded-2xl border border-white/10 bg-white/[.035] px-4 py-3 leading-7"}><p className="mb-1 text-xs font-semibold text-zinc-500">{item.role==="user"?"You":models.find(entry=>entry.id===model)?.name}</p>{item.content || (busy && index===messages.length-1 ? "Thinking…" : "")}</div>)}
+        <div ref={bottomRef}/>
+      </section>
+      {error && <p role="alert" className="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
+      <form onSubmit={send} className="sticky bottom-0 mb-5 flex gap-2 rounded-2xl border border-white/10 bg-[#11111b] p-2 shadow-2xl">
+        <textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} rows={2} maxLength={12000} placeholder="Message ZENX AI…" className="max-h-40 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none placeholder:text-zinc-600"/>
+        <button disabled={busy||!input.trim()} className="self-end rounded-xl bg-violet-500 px-4 py-3 text-sm font-medium disabled:opacity-40">{busy?"…":"Send"}</button>
+      </form>
+    </div>
+  </main>;
+}
