@@ -66,6 +66,12 @@ export async function POST(request: Request) {
     const { data: signed, error } = await supabase.storage.from("zenx-ai-uploads").createSignedUrl(attachment.path, 90);
     if (error || !signed) return NextResponse.json({ error: "File not found." }, { status: 404 });
 
+    const headResponse = await fetch(signed.signedUrl, { method: "HEAD" });
+    const actualMime = (headResponse.headers.get("content-type") ?? "").split(";")[0].toLowerCase();
+    if (!headResponse.ok || actualMime !== attachment.mimeType.toLowerCase()) {
+      return NextResponse.json({ error: "File metadata does not match the stored object." }, { status: 415 });
+    }
+
     if (attachment.mimeType.startsWith("image/")) {
       if (input.model !== "PROXY") return NextResponse.json({ error: "Select Proxy to analyze images." }, { status: 400 });
       if (!["image/jpeg","image/png","image/webp","image/gif"].includes(attachment.mimeType)) {
