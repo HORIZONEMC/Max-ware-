@@ -35,6 +35,25 @@ export default function ChatPage() {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({behavior:"smooth"}); },[messages]);
 
+  useEffect(() => {
+    const requestedChatId = new URLSearchParams(window.location.search).get("chatId");
+    if (!requestedChatId) return;
+    fetch(`/api/chats/${encodeURIComponent(requestedChatId)}`)
+      .then(async response => {
+        if (!response.ok) throw new Error("Unable to open conversation.");
+        return response.json();
+      })
+      .then(payload => {
+        setChatId(payload.chat.id);
+        setModel(payload.chat.model);
+        setMessages((payload.messages ?? []).map((item: {role:string;content:string}) => ({
+          role: item.role === "USER" ? "user" : "assistant",
+          content: item.content,
+        })));
+      })
+      .catch(error => setError(error instanceof Error ? error.message : "Unable to open conversation."));
+  }, []);
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = input.trim();
@@ -96,7 +115,7 @@ export default function ChatPage() {
 
   return <main className="flex min-h-screen flex-col">
     <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-7">
-      <a href="/" className="font-semibold">ZENX <span className="text-violet-400">AI</span></a>
+      <div className="flex items-center gap-4"><a href="/" className="font-semibold">ZENX <span className="text-violet-400">AI</span></a><a href="/history" className="text-xs text-zinc-400 hover:text-white">History</a><a href="/redeem" className="text-xs text-zinc-400 hover:text-white">Redeem</a></div>
       <div className="flex items-center gap-3 text-xs text-zinc-400"><span className="hidden sm:inline">{email}</span><button onClick={signOut} className="rounded-lg border border-white/10 px-3 py-2 hover:bg-white/5">Sign out</button></div>
     </header>
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4">
