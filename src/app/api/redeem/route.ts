@@ -11,6 +11,14 @@ export async function POST(request: Request) {
   const auth = await requireAuthenticatedUser();
   if (!auth) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
+  const { data: allowed, error: limitError } = await auth.supabase.rpc("consume_user_rate_limit", {
+    bucket_name: "redeem",
+    max_requests: 5,
+    window_seconds: 3600,
+  });
+  if (limitError) return NextResponse.json({ error: "Rate limit service unavailable." }, { status: 503 });
+  if (!allowed) return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
+
   let code: string;
   try { code = schema.parse(await request.json()).code.toUpperCase(); }
   catch { return NextResponse.json({ error: "Enter a valid redeem code." }, { status: 400 }); }
