@@ -130,7 +130,7 @@ model VerificationChallenge {
 
 model Chat {
   id        String    @id @default(cuid())
-  userId    String
+  userId    String    @db.Uuid
   title     String    @default("New conversation")
   model     ModelType @default(ZENGPT)
   archived  Boolean   @default(false)
