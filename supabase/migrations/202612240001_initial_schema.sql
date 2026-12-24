@@ -303,14 +303,14 @@ grant select on public."CreditTransaction" to authenticated;
 
 
 -- Atomic redeem operation. RedeemCode rows are locked to prevent concurrent over-redemption.
-create or replace function public.redeem_code(input_code text)
+create or replace function public.redeem_code(input_code text, input_user_id uuid)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
 declare
-  current_user_id uuid := auth.uid();
+  current_user_id uuid := input_user_id;
   selected_code public."RedeemCode"%rowtype;
   previous_uses integer;
   granted_credits integer := 0;
@@ -384,8 +384,8 @@ begin
 end;
 $$;
 
-revoke all on function public.redeem_code(text) from public;
-grant execute on function public.redeem_code(text) to authenticated;
+revoke all on function public.redeem_code(text, uuid) from public, anon, authenticated;
+grant execute on function public.redeem_code(text, uuid) to service_role;
 
 
 create table public."RateLimitBucket" (
