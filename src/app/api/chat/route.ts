@@ -151,6 +151,7 @@ export async function POST(request: Request) {
     return { role: message.role, content: message.content };
   });
 
+  const startedAt = Date.now();
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -170,9 +171,13 @@ export async function POST(request: Request) {
             content: assistantText, model: input.model,
           });
           await supabase.from("Chat").update({ updatedAt: new Date().toISOString() }).eq("id", chatId);
+        } else {
+          await admin.rpc("refund_chat_credit", { input_user_id: user.id, input_request_id: requestId, input_amount: 1 });
         }
+        await admin.from("UsageEvent").insert({ id: crypto.randomUUID(), userId: user.id, model: input.model, latencyMs: Date.now() - startedAt, success: true });
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       } catch {
+        await admin.from("UsageEvent").insert({ id: crypto.randomUUID(), userId: user.id, model: input.model, latencyMs: Date.now() - startedAt, success: false });
         if (assistantText) {
           await supabase.from("Message").insert({
             id: crypto.randomUUID(), chatId, role: "ASSISTANT",
