@@ -3,10 +3,16 @@ import { z } from "zod";
 import { isModelId } from "@/lib/ai/models";
 import { streamModelCompletion } from "@/lib/ai/openai-compatible";
 import { requireAuthenticatedUser } from "@/lib/supabase/server";
+import type { ChatContent, ChatMessage } from "@/lib/ai/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const attachmentSchema = z.object({
+  path: z.string().min(5).max(500),
+  name: z.string().min(1).max(120),
+  mimeType: z.string().max(100),
+});
 const requestSchema = z.object({
   model: z.string().min(1).max(20),
   chatId: z.string().uuid().optional(),
@@ -14,6 +20,7 @@ const requestSchema = z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().min(1).max(12000),
   })).min(1).max(30),
+  attachments: z.array(attachmentSchema).max(4).optional(),
 });
 
 export async function POST(request: Request) {
@@ -21,11 +28,8 @@ export async function POST(request: Request) {
   if (!auth) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
   let input: z.infer<typeof requestSchema>;
-  try {
-    input = requestSchema.parse(await request.json());
-  } catch {
-    return NextResponse.json({ error: "Invalid chat request." }, { status: 400 });
-  }
+  try { input = requestSchema.parse(await request.json()); }
+  catch { return NextResponse.json({ error: "Invalid chat request." }, { status: 400 }); }
   if (!isModelId(input.model)) return NextResponse.json({ error: "Unknown AI model." }, { status: 400 });
 
   const { supabase, user } = auth;
@@ -37,28 +41,51 @@ export async function POST(request: Request) {
   if (limitError) return NextResponse.json({ error: "Rate limit service unavailable." }, { status: 503 });
   if (!allowed) return NextResponse.json({ error: "Too many requests. Please wait before sending another message." }, { status: 429 });
 
-  const chatId = input.chatId ?? crypto.randomUUID();
+  const lastUserMessage = [...input.messages].reverse().find((message) => message.role === "user");
+  if (!lastUserMessage) return NextResponse.json({ error: "A user message is required." }, { status: 400 });
 
-  if (input.chatId) {
-    const { data: existingChat, error } = await supabase
-      .from("Chat").select("id").eq("id", chatId).maybeSingle();
-    if (error || !existingChat) {
-      return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
+  const attachments = input.attachments ?? [];
+  const contentParts: Array<{type:"text";text:string}|{type:"image_url";image_url:{url:string}}> = [
+    { type: "text", text: lastUserMessage.content },
+  ];
+
+  for (const attachment of attachments) {
+    if (!attachment.path.startsWith(`${user.id}/`) || attachment.path.includes("..")) {
+      return NextResponse.json({ error: "Invalid file reference." }, { status: 400 });
     }
+    const { data: signed, error } = await supabase.storage.from("zenx-ai-uploads").createSignedUrl(attachment.path, 90);
+    if (error || !signed) return NextResponse.json({ error: "File not found." }, { status: 404 });
+
+    if (attachment.mimeType.startsWith("image/")) {
+      if (input.model !== "PROXY") return NextResponse.json({ error: "Select Proxy to analyze images." }, { status: 400 });
+      if (!["image/jpeg","image/png","image/webp","image/gif"].includes(attachment.mimeType)) {
+        return NextResponse.json({ error: "Unsupported image format." }, { status: 415 });
+      }
+      contentParts.push({ type: "image_url", image_url: { url: signed.signedUrl } });
+    } else if (["text/plain","text/markdown"].includes(attachment.mimeType)) {
+      const fileResponse = await fetch(signed.signedUrl);
+      if (!fileResponse.ok) return NextResponse.json({ error: "Unable to read attached file." }, { status: 400 });
+      const fileText = (await fileResponse.text()).slice(0, 50000);
+      contentParts.push({ type: "text", text: `Attached document: ${attachment.name}\n\n${fileText}` });
+    } else {
+      return NextResponse.json({ error: "PDF analysis is not enabled yet. Text and image files are currently supported." }, { status: 415 });
+    }
+  }
+
+  const chatId = input.chatId ?? crypto.randomUUID();
+  if (input.chatId) {
+    const { data: existingChat, error } = await supabase.from("Chat").select("id").eq("id", chatId).maybeSingle();
+    if (error || !existingChat) return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
     await supabase.from("Chat").update({ model: input.model, updatedAt: new Date().toISOString() }).eq("id", chatId);
   } else {
-    const firstPrompt = input.messages.find((message) => message.role === "user")?.content ?? "New conversation";
     const { error } = await supabase.from("Chat").insert({
       id: chatId,
       userId: user.id,
-      title: firstPrompt.slice(0, 72),
+      title: lastUserMessage.content.slice(0, 72),
       model: input.model,
     });
     if (error) return NextResponse.json({ error: "Unable to create conversation." }, { status: 500 });
   }
-
-  const lastUserMessage = [...input.messages].reverse().find((message) => message.role === "user");
-  if (!lastUserMessage) return NextResponse.json({ error: "A user message is required." }, { status: 400 });
 
   const { error: saveUserError } = await supabase.from("Message").insert({
     id: crypto.randomUUID(),
@@ -66,8 +93,16 @@ export async function POST(request: Request) {
     role: "USER",
     content: lastUserMessage.content,
     model: input.model,
+    attachments: attachments.length ? attachments : null,
   });
   if (saveUserError) return NextResponse.json({ error: "Unable to save message." }, { status: 500 });
+
+  const providerMessages: ChatMessage[] = input.messages.map((message, index) => {
+    if (message.role === "user" && message === lastUserMessage && attachments.length) {
+      return { role: "user", content: contentParts as ChatContent[] };
+    }
+    return { role: message.role, content: message.content };
+  });
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -76,20 +111,16 @@ export async function POST(request: Request) {
       const onAbort = () => abortController.abort();
       request.signal.addEventListener("abort", onAbort, { once: true });
       let assistantText = "";
-
       try {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ chatId })}\n\n`));
-        for await (const delta of streamModelCompletion(input.model, input.messages, abortController.signal)) {
+        for await (const delta of streamModelCompletion(input.model, providerMessages, abortController.signal)) {
           assistantText += delta;
           controller.enqueue(encoder.encode(`data: ${JSON.stringify({ delta })}\n\n`));
         }
         if (assistantText) {
           await supabase.from("Message").insert({
-            id: crypto.randomUUID(),
-            chatId,
-            role: "ASSISTANT",
-            content: assistantText,
-            model: input.model,
+            id: crypto.randomUUID(), chatId, role: "ASSISTANT",
+            content: assistantText, model: input.model,
           });
           await supabase.from("Chat").update({ updatedAt: new Date().toISOString() }).eq("id", chatId);
         }
