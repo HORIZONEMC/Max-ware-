@@ -1,0 +1,34 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireAuthenticatedUser } from "@/lib/supabase/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const schema = z.object({ code: z.string().trim().min(4).max(64).regex(/^[a-zA-Z0-9_-]+$/) });
+
+export async function POST(request: Request) {
+  const auth = await requireAuthenticatedUser();
+  if (!auth) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+
+  let code: string;
+  try { code = schema.parse(await request.json()).code.toUpperCase(); }
+  catch { return NextResponse.json({ error: "Enter a valid redeem code." }, { status: 400 }); }
+
+  const { data, error } = await auth.supabase.rpc("redeem_code", { input_code: code });
+  if (error) {
+    const safeMessages: Record<string,string> = {
+      invalid_code: "This code is invalid.",
+      code_unavailable: "This code is currently unavailable.",
+      code_not_started: "This code is not active yet.",
+      code_expired: "This code has expired.",
+      code_fully_redeemed: "This code has reached its redemption limit.",
+      already_redeemed: "You have already used this code.",
+      invalid_reward: "This code is not configured correctly.",
+      authentication_required: "Please sign in again.",
+    };
+    const key = Object.keys(safeMessages).find((item) => error.message.includes(item));
+    return NextResponse.json({ error: key ? safeMessages[key] : "Unable to redeem this code." }, { status: 400 });
+  }
+  return NextResponse.json({ result: data });
+}
