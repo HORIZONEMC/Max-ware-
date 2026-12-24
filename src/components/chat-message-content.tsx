@@ -23,7 +23,7 @@ function CodePre({ children }: React.ComponentProps<"pre">) {
 const components: Components = {
   pre: ({children}) => <CodePre>{children}</CodePre>,
   a: ({href,children}) => <a href={href} target="_blank" rel="noopener noreferrer" className="text-violet-300 underline underline-offset-4">{children}</a>,
-  code: ({children,className,...props}) => <code className={className ?? "rounded bg-white/10 px-1 py-0.5 text-violet-200"} {...props}>{children}</code>,
+  code: ({children,className}) => <code className={className ?? "rounded bg-white/10 px-1 py-0.5 text-violet-200"}>{children}</code>,
 };
 
 export function ChatMessageContent({content}:{content:string}) {
