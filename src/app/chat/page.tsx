@@ -6,6 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { ModelId } from "@/lib/ai/types";
 import { ChatMessageContent } from "@/components/chat-message-content";
 import { VoiceControls } from "@/components/voice-controls";
+import { DeviceRegister } from "@/components/device-register";
 
 type Message = { role: "user" | "assistant"; content: string };
 type UploadedFile = { path:string; name:string; mimeType:string; size:number };
@@ -136,7 +137,7 @@ export default function ChatPage() {
     router.replace("/login");
   }
 
-  return <main className="flex min-h-screen flex-col">
+  return <main className="flex min-h-screen flex-col"><DeviceRegister/>
     <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-7">
       <div className="flex items-center gap-4"><a href="/" className="font-semibold">ZENX <span className="text-violet-400">AI</span></a><a href="/history" className="text-xs text-zinc-400 hover:text-white">History</a><a href="/redeem" className="text-xs text-zinc-400 hover:text-white">Redeem</a><a href="/subscription" className="text-xs text-zinc-400 hover:text-white">Plans</a></div>
       <div className="flex items-center gap-3 text-xs text-zinc-400"><span className="hidden sm:inline">{email}</span><button onClick={signOut} className="rounded-lg border border-white/10 px-3 py-2 hover:bg-white/5">Sign out</button></div>
