@@ -56,12 +56,13 @@ Useful checks:
 
 1. Create a Cloudflare account and connect this repository to Workers Builds.
 2. Configure the Worker build using the scripts in `package.json`.
-3. Add all required production values as Worker secrets/vars. Never commit actual secrets.
-4. Set `DATABASE_URL` to the Supabase pooled connection string and `DIRECT_URL` to the direct connection string for Prisma tooling.
-5. Set the Supabase Auth redirect URLs to the deployed app origin.
-6. Configure the private Supabase Storage bucket by applying the migration.
-7. Run `npm run preview` and review the Worker runtime output before deploying.
-8. Deploy with `npm run deploy`.
+3. In Workers Builds, configure build-time variables separately, especially `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, because Next.js embeds public variables during the build.
+4. In the deployed Worker, add runtime variables and secrets under Settings → Variables and Secrets. Put service-role, database, model, OTP and payment credentials in Secret fields, never plaintext vars or source files.
+5. Set `DATABASE_URL` to the Supabase pooled connection string and `DIRECT_URL` to the direct connection string for Prisma tooling.
+6. Set the Supabase Auth redirect URLs to the deployed app origin.
+7. Configure the private Supabase Storage bucket by applying the migration.
+8. Run `npm run preview` and review the Worker runtime output before deploying.
+9. Deploy with `npm run deploy`.
 
 ## Owner bootstrap
 
