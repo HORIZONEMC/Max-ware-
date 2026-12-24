@@ -119,6 +119,18 @@ export async function POST(request: Request) {
     if (error) return NextResponse.json({ error: "Unable to create conversation." }, { status: 500 });
   }
 
+  const requestId = crypto.randomUUID();
+  const admin = createSupabaseAdminClient();
+  const { data: creditsRemaining, error: creditError } = await admin.rpc("reserve_chat_credit", {
+    input_user_id: user.id,
+    input_request_id: requestId,
+    input_amount: 1,
+  });
+  if (creditError) {
+    const insufficient = creditError.message.includes("insufficient_credits");
+    return NextResponse.json({ error: insufficient ? "You are out of credits. Redeem a code or view available plans." : "Credit service is unavailable." }, { status: insufficient ? 402 : 503 });
+  }
+
   const { error: saveUserError } = await supabase.from("Message").insert({
     id: crypto.randomUUID(),
     chatId,
@@ -127,7 +139,10 @@ export async function POST(request: Request) {
     model: input.model,
     attachments: attachments.length ? attachments : null,
   });
-  if (saveUserError) return NextResponse.json({ error: "Unable to save message." }, { status: 500 });
+  if (saveUserError) {
+    await admin.rpc("refund_chat_credit", { input_user_id: user.id, input_request_id: requestId, input_amount: 1 });
+    return NextResponse.json({ error: "Unable to save message." }, { status: 500 });
+  }
 
   const providerMessages: ChatMessage[] = input.messages.map((message) => {
     if (message.role === "user" && message === lastUserMessage && (attachments.length > 0 || input.webSearch)) {
