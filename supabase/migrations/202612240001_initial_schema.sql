@@ -21,7 +21,7 @@ create table public.profiles (
   status public."UserStatus" not null default 'ACTIVE',
   "emailVerified" timestamptz,
   "phoneVerified" timestamptz,
-  credits integer not null default 0 check (credits >= 0),
+  credits integer not null default 20 check (credits >= 0),
   "createdAt" timestamptz not null default now(),
   "updatedAt" timestamptz not null default now()
 );
@@ -565,3 +565,103 @@ $$;
 
 revoke all on function public.finalize_razorpay_payment(text, text, integer, text) from public, anon, authenticated;
 grant execute on function public.finalize_razorpay_payment(text, text, integer, text) to service_role;
+
+
+-- Each credit mutation has one unique per-user reference for idempotent settlement.
+create unique index "CreditTransaction_user_reference_key"
+on public."CreditTransaction"("userId", "referenceId")
+where "referenceId" is not null;
+
+create or replace function public.reserve_chat_credit(
+  input_user_id uuid,
+  input_request_id text,
+  input_amount integer
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  current_balance integer;
+  ledger_reference text := 'CHAT:' || input_request_id;
+begin
+  if input_user_id is null or input_request_id is null or length(input_request_id) > 100
+     or input_amount < 1 or input_amount > 10 then
+    raise exception 'invalid_credit_request';
+  end if;
+
+  select credits into current_balance
+  from public.profiles where id = input_user_id for update;
+  if not found then raise exception 'user_not_found'; end if;
+
+  if exists (
+    select 1 from public."CreditTransaction"
+    where "userId" = input_user_id and "referenceId" = ledger_reference
+  ) then
+    return current_balance;
+  end if;
+
+  if current_balance < input_amount then raise exception 'insufficient_credits'; end if;
+
+  update public.profiles set credits = credits - input_amount, "updatedAt" = now()
+  where id = input_user_id
+  returning credits into current_balance;
+
+  insert into public."CreditTransaction" (id, "userId", amount, reason, "referenceId")
+  values (gen_random_uuid()::text, input_user_id, -input_amount, 'AI_CHAT', ledger_reference);
+
+  return current_balance;
+end;
+$$;
+
+create or replace function public.refund_chat_credit(
+  input_user_id uuid,
+  input_request_id text,
+  input_amount integer
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  current_balance integer;
+  charge_reference text := 'CHAT:' || input_request_id;
+  refund_reference text := 'CHAT_REFUND:' || input_request_id;
+begin
+  if input_user_id is null or input_request_id is null or input_amount < 1 or input_amount > 10 then
+    raise exception 'invalid_credit_refund';
+  end if;
+
+  if not exists (
+    select 1 from public."CreditTransaction"
+    where "userId" = input_user_id and "referenceId" = charge_reference and amount = -input_amount
+  ) then
+    select credits into current_balance from public.profiles where id = input_user_id;
+    return coalesce(current_balance, 0);
+  end if;
+
+  if exists (
+    select 1 from public."CreditTransaction"
+    where "userId" = input_user_id and "referenceId" = refund_reference
+  ) then
+    select credits into current_balance from public.profiles where id = input_user_id;
+    return coalesce(current_balance, 0);
+  end if;
+
+  update public.profiles set credits = credits + input_amount, "updatedAt" = now()
+  where id = input_user_id
+  returning credits into current_balance;
+
+  insert into public."CreditTransaction" (id, "userId", amount, reason, "referenceId")
+  values (gen_random_uuid()::text, input_user_id, input_amount, 'AI_CHAT_REFUND', refund_reference);
+
+  return current_balance;
+end;
+$$;
+
+revoke all on function public.reserve_chat_credit(uuid, text, integer) from public, anon, authenticated;
+revoke all on function public.refund_chat_credit(uuid, text, integer) from public, anon, authenticated;
+grant execute on function public.reserve_chat_credit(uuid, text, integer) to service_role;
+grant execute on function public.refund_chat_credit(uuid, text, integer) to service_role;
