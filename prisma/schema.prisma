@@ -65,7 +65,7 @@ enum ChallengeType {
 }
 
 model User {
-  id            String       @id @default(cuid())
+  id            String       @id @db.Uuid
   name          String?
   email         String?      @unique
   phone         String?      @unique
@@ -86,11 +86,12 @@ model User {
   updatedAt     DateTime     @updatedAt
   @@index([role, status])
   @@index([createdAt])
+  @@map("profiles")
 }
 
 model Device {
   id              String       @id @default(cuid())
-  userId          String
+  userId          String       @db.Uuid
   deviceName      String?
   publicKey       String?
   fingerprintHash String?
@@ -104,7 +105,7 @@ model Device {
 
 model Session {
   id        String    @id @default(cuid())
-  userId    String
+  userId    String    @db.Uuid
   deviceId  String?
   tokenHash String    @unique
   expiresAt DateTime
@@ -175,7 +176,7 @@ model ModelConfig {
 
 model Subscription {
   id         String             @id @default(cuid())
-  userId     String
+  userId     String    @db.Uuid
   planName   String
   status     SubscriptionStatus @default(PENDING)
   pricePaise Int
@@ -190,7 +191,7 @@ model Subscription {
 
 model Payment {
   id               String        @id @default(cuid())
-  userId           String
+  userId           String    @db.Uuid
   subscriptionId   String?
   gateway          String
   gatewayOrderId   String?       @unique
@@ -229,7 +230,7 @@ model RedeemCode {
 
 model RedeemRedemption {
   id           String     @id @default(cuid())
-  userId       String
+  userId       String    @db.Uuid
   redeemCodeId String
   redeemedAt   DateTime   @default(now())
   user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -240,7 +241,7 @@ model RedeemRedemption {
 
 model CreditTransaction {
   id          String   @id @default(cuid())
-  userId      String
+  userId      String    @db.Uuid
   amount      Int
   reason      String
   referenceId String?
@@ -251,7 +252,7 @@ model CreditTransaction {
 
 model UsageEvent {
   id           String    @id @default(cuid())
-  userId       String?
+  userId       String?   @db.Uuid
   model        ModelType?
   inputTokens  Int       @default(0)
   outputTokens Int       @default(0)
@@ -265,7 +266,7 @@ model UsageEvent {
 
 model AuditLog {
   id          String   @id @default(cuid())
-  actorUserId String?
+  actorUserId String?  @db.Uuid
   action      String
   targetType  String?
   targetId    String?
