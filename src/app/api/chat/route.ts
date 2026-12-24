@@ -34,19 +34,20 @@ export async function POST(request: Request) {
   try { input = requestSchema.parse(await request.json()); }
   catch { return NextResponse.json({ error: "Invalid chat request." }, { status: 400 }); }
   if (!isModelId(input.model)) return NextResponse.json({ error: "Unknown AI model." }, { status: 400 });
+  const modelId = input.model;
 
   const { supabase, user } = auth;
   let modelLimit = 30;
   try {
     const admin = createSupabaseAdminClient();
     const { data: modelConfig } = await admin.from("ModelConfig")
-      .select("requestsPerMin").eq("type", input.model).maybeSingle();
+      .select("requestsPerMin").eq("type", modelId).maybeSingle();
     if (modelConfig?.requestsPerMin) modelLimit = Math.max(1, Math.min(120, modelConfig.requestsPerMin));
   } catch {
     // Keep conservative default if optional admin configuration is unavailable.
   }
   const { data: allowed, error: limitError } = await supabase.rpc("consume_user_rate_limit", {
-    bucket_name: `chat:${input.model.toLowerCase()}`,
+    bucket_name: `chat:${modelId.toLowerCase()}`,
     max_requests: modelLimit,
     window_seconds: 60,
   });
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
   const lastUserMessage = [...input.messages].reverse().find((message) => message.role === "user");
   if (!lastUserMessage) return NextResponse.json({ error: "A user message is required." }, { status: 400 });
 
-  if (input.webSearch && input.model !== "PROXY") return NextResponse.json({ error: "Web search is available through Proxy." }, { status: 400 });
+  if (input.webSearch && modelId !== "PROXY") return NextResponse.json({ error: "Web search is available through Proxy." }, { status: 400 });
 
   const attachments = input.attachments ?? [];
   const contentParts: Array<{type:"text";text:string}|{type:"image_url";image_url:{url:string}}> = [
@@ -108,7 +109,7 @@ export async function POST(request: Request) {
   if (input.chatId) {
     const { data: existingChat, error } = await supabase.from("Chat").select("id").eq("id", chatId).maybeSingle();
     if (error || !existingChat) return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
-    await supabase.from("Chat").update({ model: input.model, updatedAt: new Date().toISOString() }).eq("id", chatId);
+    await supabase.from("Chat").update({ model: modelId, updatedAt: new Date().toISOString() }).eq("id", chatId);
   } else {
     const { error } = await supabase.from("Chat").insert({
       id: chatId,
@@ -161,7 +162,7 @@ export async function POST(request: Request) {
       let assistantText = "";
       try {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ chatId, creditsRemaining })}\n\n`));
-        for await (const delta of streamModelCompletion(input.model, providerMessages, abortController.signal)) {
+        for await (const delta of streamModelCompletion(modelId, providerMessages, abortController.signal)) {
           assistantText += delta;
           controller.enqueue(encoder.encode(`data: ${JSON.stringify({ delta })}\n\n`));
         }
