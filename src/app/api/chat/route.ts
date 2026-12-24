@@ -29,6 +29,14 @@ export async function POST(request: Request) {
   if (!isModelId(input.model)) return NextResponse.json({ error: "Unknown AI model." }, { status: 400 });
 
   const { supabase, user } = auth;
+  const { data: allowed, error: limitError } = await supabase.rpc("consume_user_rate_limit", {
+    bucket_name: "chat",
+    max_requests: 30,
+    window_seconds: 60,
+  });
+  if (limitError) return NextResponse.json({ error: "Rate limit service unavailable." }, { status: 503 });
+  if (!allowed) return NextResponse.json({ error: "Too many requests. Please wait before sending another message." }, { status: 429 });
+
   const chatId = input.chatId ?? crypto.randomUUID();
 
   if (input.chatId) {
