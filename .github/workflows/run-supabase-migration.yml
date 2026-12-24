@@ -30,4 +30,4 @@ jobs:
             echo "Missing repository secret: SUPABASE_DB_URL"
             exit 1
           fi
-          psql "$SUPABASE_DB_URL" -X --set ON_ERROR_STOP=1 --file supabase/migrations/202612240001_initial_schema.sql
+          psql "$SUPABASE_DB_URL" -X --set ON_ERROR_STOP=1 --single-transaction --file supabase/migrations/202612240001_initial_schema.sql
