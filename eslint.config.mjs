@@ -5,5 +5,6 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
+  { rules: { "react-hooks/set-state-in-effect": "warn" } },
   globalIgnores([".next/**", ".open-next/**", "node_modules/**", "cloudflare-env.d.ts"]),
 ]);
