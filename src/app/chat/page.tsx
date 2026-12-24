@@ -154,7 +154,7 @@ export default function ChatPage() {
       <form onSubmit={send} className="sticky bottom-0 mb-5 flex gap-2 rounded-2xl border border-white/10 bg-[#11111b] p-2 shadow-2xl">
         <label className="self-end rounded-xl border border-white/10 px-3 py-3 text-xs text-zinc-300 hover:bg-white/5">
           {uploading ? "…" : "Attach"}
-          <input type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif,text/plain,text/markdown,application/pdf" disabled={uploading || attachments.length >= 4} onChange={event => { const file = event.target.files?.[0]; if (file) void uploadFile(file); event.currentTarget.value = ""; }} />
+          <input type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif,text/plain,text/markdown," disabled={uploading || attachments.length >= 4} onChange={event => { const file = event.target.files?.[0]; if (file) void uploadFile(file); event.currentTarget.value = ""; }} />
         </label>
         <textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} rows={2} maxLength={12000} placeholder="Message ZENX AI…" className="max-h-40 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none placeholder:text-zinc-600"/>
         <button disabled={busy||uploading||(!input.trim()&&attachments.length===0)} className="self-end rounded-xl bg-violet-500 px-4 py-3 text-sm font-medium disabled:opacity-40">{busy?"…":"Send"}</button>
