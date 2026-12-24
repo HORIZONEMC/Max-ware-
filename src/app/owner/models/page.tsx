@@ -26,7 +26,7 @@ export default function OwnerModelsPage() {
     fetch("/api/owner/models").then(async response=>{
       const payload=await response.json();
       if(!response.ok) throw new Error(payload.error??"Owner verification required.");
-      setModels(defaults.map(base=>({...base,...(payload.models??[]).find((item:ModelConfig)=>item.type===base.type)})));
+      setModels(defaults.map(base=>{const saved=(payload.models??[]).find((item:ModelConfig)=>item.type===base.type);return saved?{...base,...saved}:base;}));
     }).catch(error=>setMessage(error instanceof Error?error.message:"Unable to load model settings."));
   },[]);
 
