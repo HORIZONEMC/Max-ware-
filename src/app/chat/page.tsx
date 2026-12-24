@@ -150,7 +150,12 @@ export default function ChatPage() {
         <div ref={bottomRef}/>
       </section>
       {error && <p role="alert" className="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
+      {attachments.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{attachments.map(file => <span key={file.path} className="rounded-lg border border-white/10 px-2 py-1 text-xs text-zinc-400">{file.name}<button type="button" onClick={() => setAttachments(current => current.filter(item => item.path !== file.path))} className="ml-2 text-red-300" aria-label={`Remove ${file.name}`}>×</button></span>)}</div>}
       <form onSubmit={send} className="sticky bottom-0 mb-5 flex gap-2 rounded-2xl border border-white/10 bg-[#11111b] p-2 shadow-2xl">
+        <label className="self-end rounded-xl border border-white/10 px-3 py-3 text-xs text-zinc-300 hover:bg-white/5">
+          {uploading ? "…" : "Attach"}
+          <input type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif,text/plain,text/markdown,application/pdf" disabled={uploading || attachments.length >= 4} onChange={event => { const file = event.target.files?.[0]; if (file) void uploadFile(file); event.currentTarget.value = ""; }} />
+        </label>
         <textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} rows={2} maxLength={12000} placeholder="Message ZENX AI…" className="max-h-40 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none placeholder:text-zinc-600"/>
         <button disabled={busy||uploading||(!input.trim()&&attachments.length===0)} className="self-end rounded-xl bg-violet-500 px-4 py-3 text-sm font-medium disabled:opacity-40">{busy?"…":"Send"}</button>
       </form>
