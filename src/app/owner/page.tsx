@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { OwnerNav } from "@/components/owner-nav";
 
 type Analytics = { users:number; conversations:number; paymentRecords:number; usageEvents:number; revenuePaise:number; currency:string };
 
@@ -44,6 +45,7 @@ export default function OwnerPage() {
       <Link href="/chat" className="font-semibold">ZENX <span className="text-violet-400">AI</span></Link>
       <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-xs text-amber-200">Owner verification required</span>
     </header>
+    <OwnerNav />
     <section className="mx-auto mt-12 max-w-xl rounded-3xl border border-white/10 bg-white/[.035] p-7">
       <h1 className="text-3xl font-semibold">Owner control center</h1>
       <p className="mt-2 text-sm leading-6 text-zinc-400">Access requires the verified allowlisted email and phone, an OWNER database role, and the registered device token. The token is held only in this page's memory.</p>
