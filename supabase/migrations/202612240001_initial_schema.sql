@@ -17,7 +17,6 @@ create table public.profiles (
   name text,
   email text unique,
   phone text unique,
-  "passwordHash" text,
   role public."Role" not null default 'USER',
   status public."UserStatus" not null default 'ACTIVE',
   "emailVerified" timestamptz,
@@ -298,3 +297,89 @@ grant select on public."CreditTransaction" to authenticated;
 
 -- No authenticated-user policies or grants are intentionally created for device/session
 -- security data, verification challenges, model secrets, redeem codes, usage, or audit logs.
+
+
+-- Atomic redeem operation. RedeemCode rows are locked to prevent concurrent over-redemption.
+create or replace function public.redeem_code(input_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  selected_code public."RedeemCode"%rowtype;
+  previous_uses integer;
+  granted_credits integer := 0;
+  subscription_id text;
+begin
+  if current_user_id is null then
+    raise exception 'authentication_required';
+  end if;
+
+  if input_code is null or length(trim(input_code)) < 4 or length(trim(input_code)) > 64 then
+    raise exception 'invalid_code';
+  end if;
+
+  select * into selected_code
+  from public."RedeemCode"
+  where code = upper(trim(input_code))
+  for update;
+
+  if not found then raise exception 'invalid_code'; end if;
+  if selected_code.status <> 'ACTIVE' then raise exception 'code_unavailable'; end if;
+  if selected_code."startsAt" is not null and selected_code."startsAt" > now() then raise exception 'code_not_started'; end if;
+  if selected_code."expiresAt" is not null and selected_code."expiresAt" <= now() then raise exception 'code_expired'; end if;
+  if selected_code."maxUses" is not null and selected_code."usedCount" >= selected_code."maxUses" then raise exception 'code_fully_redeemed'; end if;
+
+  select count(*) into previous_uses
+  from public."RedeemRedemption"
+  where "userId" = current_user_id and "redeemCodeId" = selected_code.id;
+
+  if previous_uses >= selected_code."maxUsesPerUser" then raise exception 'already_redeemed'; end if;
+
+  insert into public."RedeemRedemption" (id, "userId", "redeemCodeId")
+  values (gen_random_uuid()::text, current_user_id, selected_code.id);
+
+  update public."RedeemCode"
+  set "usedCount" = "usedCount" + 1, "updatedAt" = now()
+  where id = selected_code.id;
+
+  if selected_code.type = 'CREDITS' then
+    if coalesce(selected_code."creditsAmount", 0) <= 0 then raise exception 'invalid_reward'; end if;
+    granted_credits := selected_code."creditsAmount";
+    update public.profiles set credits = credits + granted_credits, "updatedAt" = now()
+    where id = current_user_id;
+    insert into public."CreditTransaction" (id, "userId", amount, reason, "referenceId")
+    values (gen_random_uuid()::text, current_user_id, granted_credits, 'REDEEM_CODE', selected_code.id);
+  elsif selected_code.type in ('SUBSCRIPTION', 'PRO') then
+    if coalesce(selected_code."durationDays", 0) <= 0 or selected_code."durationDays" > 3660 then
+      raise exception 'invalid_reward';
+    end if;
+    subscription_id := gen_random_uuid()::text;
+    insert into public."Subscription" (id, "userId", "planName", status, "pricePaise", currency, "startsAt", "expiresAt")
+    values (
+      subscription_id,
+      current_user_id,
+      coalesce(selected_code."planName", case when selected_code.type = 'PRO' then 'PRO' else 'SUBSCRIPTION' end),
+      'ACTIVE',
+      0,
+      'INR',
+      now(),
+      now() + make_interval(days => selected_code."durationDays")
+    );
+  else
+    raise exception 'invalid_reward';
+  end if;
+
+  return jsonb_build_object(
+    'success', true,
+    'type', selected_code.type,
+    'creditsGranted', granted_credits,
+    'subscriptionId', subscription_id
+  );
+end;
+$$;
+
+revoke all on function public.redeem_code(text) from public;
+grant execute on function public.redeem_code(text) to authenticated;
