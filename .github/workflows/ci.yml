@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -12,6 +13,9 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zenx_ai
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/zenx_ai
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,9 +30,6 @@ jobs:
         run: npx prisma generate
       - name: Validate Prisma schema
         run: npx prisma validate
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zenx_ai
-          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/zenx_ai
       - name: Typecheck
         run: npm run typecheck
       - name: Lint
