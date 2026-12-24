@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { ModelId } from "@/lib/ai/types";
+import { ChatMessageContent } from "@/components/chat-message-content";
+import { VoiceControls } from "@/components/voice-controls";
 
 type Message = { role: "user" | "assistant"; content: string };
 type UploadedFile = { path:string; name:string; mimeType:string; size:number };
@@ -146,10 +148,11 @@ export default function ChatPage() {
       </div>
       <section aria-live="polite" className="flex-1 space-y-5 pb-8">
         {messages.length===0 && <div className="grid min-h-[45vh] place-items-center text-center"><div><div className="text-4xl font-semibold">What can I help with?</div><p className="mt-3 text-sm text-zinc-500">You are chatting with {models.find(item=>item.id===model)?.name}.</p></div></div>}
-        {messages.map((item,index)=><div key={index} className={item.role==="user"?"ml-auto max-w-[85%] rounded-2xl bg-violet-500/20 px-4 py-3":"max-w-[90%] whitespace-pre-wrap rounded-2xl border border-white/10 bg-white/[.035] px-4 py-3 leading-7"}><p className="mb-1 text-xs font-semibold text-zinc-500">{item.role==="user"?"You":models.find(entry=>entry.id===model)?.name}</p>{item.content || (busy && index===messages.length-1 ? "Thinking…" : "")}</div>)}
+        {messages.map((item,index)=><div key={index} className={item.role==="user"?"ml-auto max-w-[85%] rounded-2xl bg-violet-500/20 px-4 py-3":"max-w-[90%] whitespace-pre-wrap rounded-2xl border border-white/10 bg-white/[.035] px-4 py-3 leading-7"}><p className="mb-1 text-xs font-semibold text-zinc-500">{item.role==="user"?"You":models.find(entry=>entry.id===model)?.name}</p>{item.role==="user" ? item.content : item.content ? <ChatMessageContent content={item.content}/> : (busy && index===messages.length-1 ? "Thinking…" : "")}</div>)}
         <div ref={bottomRef}/>
       </section>
       {error && <p role="alert" className="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
+      <div className="mb-2 flex justify-end"><VoiceControls onTranscript={text=>setInput(current=>current?current+" "+text:text)} lastAssistantMessage={[...messages].reverse().find(item=>item.role==="assistant")?.content??""}/></div>
       {attachments.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{attachments.map(file => <span key={file.path} className="rounded-lg border border-white/10 px-2 py-1 text-xs text-zinc-400">{file.name}<button type="button" onClick={() => setAttachments(current => current.filter(item => item.path !== file.path))} className="ml-2 text-red-300" aria-label={`Remove ${file.name}`}>×</button></span>)}</div>}
       <form onSubmit={send} className="sticky bottom-0 mb-5 flex gap-2 rounded-2xl border border-white/10 bg-[#11111b] p-2 shadow-2xl">
         <label className="self-end rounded-xl border border-white/10 px-3 py-3 text-xs text-zinc-300 hover:bg-white/5">
