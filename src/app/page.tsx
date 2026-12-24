@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const models = [
   { name: "ZenGPT", description: "Fast help with coding, ideas and everyday work.", initials: "Z" },
   { name: "Broxy", description: "Careful analysis, long documents and structured writing.", initials: "B" },
@@ -8,11 +10,11 @@ export default function HomePage() {
   return (
     <main className="min-h-screen px-4 py-6 sm:px-8">
       <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-white/10 pb-5">
-        <a href="/" className="flex items-center gap-3 font-semibold tracking-wide">
+        <Link href="/" className="flex items-center gap-3 font-semibold tracking-wide">
           <span className="grid size-10 place-items-center rounded-xl bg-violet-500 text-lg font-black">Z</span>
           <span>ZENX <span className="text-violet-400">AI</span></span>
-        </a>
-        <div className="flex items-center gap-2"><a href="/login" className="rounded-xl border border-white/10 px-4 py-2 text-sm text-zinc-300 hover:bg-white/5">Sign in</a><a href="/register" className="rounded-xl bg-violet-500 px-4 py-2 text-sm font-medium">Get started</a></div>
+        </Link>
+        <div className="flex items-center gap-2"><Link href="/login" className="rounded-xl border border-white/10 px-4 py-2 text-sm text-zinc-300 hover:bg-white/5">Sign in</Link><Link href="/register" className="rounded-xl bg-violet-500 px-4 py-2 text-sm font-medium">Get started</Link></div>
       </header>
       <section className="mx-auto max-w-5xl py-20 text-center sm:py-28">
         <div className="mb-5 inline-flex rounded-full border border-violet-400/20 bg-violet-400/10 px-4 py-2 text-xs text-violet-200">One workspace. Three specialized assistants.</div>
