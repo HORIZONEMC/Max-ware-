@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "owner:token": "node scripts/generate-owner-device-token.mjs"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
