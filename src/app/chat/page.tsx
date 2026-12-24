@@ -91,7 +91,7 @@ export default function ChatPage() {
       const response = await fetch("/api/chat",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({model,chatId,messages:nextMessages,attachments:outgoingAttachments,webSearch}),
+        body:JSON.stringify({model,chatId,messages:nextMessages.slice(-30),attachments:outgoingAttachments,webSearch}),
       });
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(()=>({}));
