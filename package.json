@@ -20,7 +20,7 @@
     "owner:token": "node scripts/generate-owner-device-token.mjs"
   },
   "dependencies": {
-    "@prisma/client": "6.19.0",
+    "@prisma/client": "7.10.1",
     "lucide-react": "^0.468.0",
     "next": "^16.1.0",
     "react": "^19.2.0",
