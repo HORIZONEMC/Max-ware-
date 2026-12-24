@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (error || !data) return NextResponse.json({ error: "Owner profile is not eligible for activation." }, { status: 409 });
-    return NextResponse.json({ success: true, message: "Owner account activated. Sign in again to refresh your role." });
+    return NextResponse.json({ success: true, message: "Owner account activated. You can now load the owner dashboard." });
   } catch {
     return NextResponse.json({ error: "Owner bootstrap is not configured." }, { status: 503 });
   }
