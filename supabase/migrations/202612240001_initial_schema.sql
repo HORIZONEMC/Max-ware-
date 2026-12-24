@@ -383,3 +383,55 @@ $$;
 
 revoke all on function public.redeem_code(text) from public;
 grant execute on function public.redeem_code(text) to authenticated;
+
+
+create table public."RateLimitBucket" (
+  id text primary key,
+  "userId" uuid not null,
+  bucket text not null,
+  "windowStart" timestamptz not null,
+  "requestCount" integer not null default 0,
+  unique ("userId", bucket)
+);
+create index "RateLimitBucket_windowStart_idx" on public."RateLimitBucket"("windowStart");
+alter table public."RateLimitBucket" enable row level security;
+
+-- Atomic fixed-window limiter for authenticated API operations.
+create or replace function public.consume_user_rate_limit(
+  bucket_name text,
+  max_requests integer,
+  window_seconds integer
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  current_count integer;
+begin
+  if current_user_id is null then raise exception 'authentication_required'; end if;
+  if bucket_name is null or length(bucket_name) < 1 or length(bucket_name) > 64
+     or max_requests < 1 or max_requests > 1000
+     or window_seconds < 1 or window_seconds > 86400 then
+    raise exception 'invalid_rate_limit';
+  end if;
+
+  insert into public."RateLimitBucket" (id, "userId", bucket, "windowStart", "requestCount")
+  values (gen_random_uuid()::text, current_user_id, bucket_name, now(), 1)
+  on conflict ("userId", bucket) do update set
+    "windowStart" = case
+      when public."RateLimitBucket"."windowStart" + make_interval(secs => window_seconds) <= now()
+      then now() else public."RateLimitBucket"."windowStart" end,
+    "requestCount" = case
+      when public."RateLimitBucket"."windowStart" + make_interval(secs => window_seconds) <= now()
+      then 1 else public."RateLimitBucket"."requestCount" + 1 end
+  returning "requestCount" into current_count;
+
+  return current_count <= max_requests;
+end;
+$$;
+
+revoke all on function public.consume_user_rate_limit(text, integer, integer) from public;
+grant execute on function public.consume_user_rate_limit(text, integer, integer) to authenticated;
