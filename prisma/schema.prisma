@@ -73,7 +73,7 @@ model User {
   status        UserStatus   @default(ACTIVE)
   emailVerified DateTime?
   phoneVerified DateTime?
-  credits       Int          @default(0)
+  credits       Int          @default(20)
   chats         Chat[]
   devices       Device[]
   sessions      Session[]
@@ -250,6 +250,7 @@ model CreditTransaction {
   createdAt   DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   @@index([userId, createdAt])
+  @@unique([userId, referenceId])
 }
 
 model UsageEvent {
