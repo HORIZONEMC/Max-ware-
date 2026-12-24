@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { OwnerNav } from "@/components/owner-nav";
 
-type Analytics = { users:number; conversations:number; paymentRecords:number; usageEvents:number; revenuePaise:number; currency:string };
+type Analytics = { users:number; activeUsers:number; conversations:number; paymentRecords:number; usageEvents:number; revenuePaise:number; currency:string };
 
 export default function OwnerPage() {
   const [deviceToken,setDeviceToken] = useState("");
@@ -58,6 +58,7 @@ export default function OwnerPage() {
     {analytics && <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {[
         ["Registered users",analytics.users.toLocaleString()],
+        ["Active users (5 min)",analytics.activeUsers.toLocaleString()],
         ["Conversations",analytics.conversations.toLocaleString()],
         ["Payment records",analytics.paymentRecords.toLocaleString()],
         ["Usage events",analytics.usageEvents.toLocaleString()],
