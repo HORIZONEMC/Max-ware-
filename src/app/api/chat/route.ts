@@ -173,7 +173,21 @@ export async function POST(request: Request) {
         }
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       } catch {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: "The AI provider is unavailable. Check server configuration." })}\n\n`));
+        if (assistantText) {
+          await supabase.from("Message").insert({
+            id: crypto.randomUUID(), chatId, role: "ASSISTANT",
+            content: assistantText, model: input.model,
+          });
+        } else {
+          await admin.rpc("refund_chat_credit", {
+            input_user_id: user.id, input_request_id: requestId, input_amount: 1,
+          });
+        }
+        try {
+          controller.enqueue(encoder.encode("data: " + JSON.stringify({ error: "The AI provider is unavailable. Check server configuration." }) + "\n\n"));
+        } catch {
+          // The client may have disconnected while the provider was responding.
+        }
       } finally {
         request.signal.removeEventListener("abort", onAbort);
         controller.close();
