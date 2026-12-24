@@ -5,12 +5,15 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 
-function CodePre({ children }: React.ComponentProps<"pre">) {
-  const code = React.Children.toArray(children).map(child => {
-    if (React.isValidElement<{children?:React.ReactNode}>(child)) return React.Children.toArray(child.props.children).join("");
-    return String(child);
-  }).join("");
+function nodeText(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join("");
+  if (React.isValidElement<{children?:React.ReactNode}>(node)) return nodeText(node.props.children);
+  return "";
+}
 
+function CodePre({ children }: React.ComponentProps<"pre">) {
+  const code = nodeText(children);
   return <div className="group relative my-3 overflow-hidden rounded-xl border border-white/10 bg-[#08080d]">
     <button type="button" onClick={()=>void navigator.clipboard.writeText(code)} className="absolute right-2 top-2 rounded-md border border-white/10 bg-white/10 px-2 py-1 text-xs text-zinc-300 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">Copy code</button>
     <pre className="overflow-x-auto p-4 pt-10 text-xs leading-6"><code>{children}</code></pre>
