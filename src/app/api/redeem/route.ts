@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuthenticatedUser } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +24,8 @@ export async function POST(request: Request) {
   try { code = schema.parse(await request.json()).code.toUpperCase(); }
   catch { return NextResponse.json({ error: "Enter a valid redeem code." }, { status: 400 }); }
 
-  const { data, error } = await auth.supabase.rpc("redeem_code", { input_code: code });
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.rpc("redeem_code", { input_code: code, input_user_id: auth.user.id });
   if (error) {
     const safeMessages: Record<string,string> = {
       invalid_code: "This code is invalid.",
