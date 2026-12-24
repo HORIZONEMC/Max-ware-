@@ -1,0 +1,232 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role { USER MODERATOR ADMIN OWNER }
+enum UserStatus { ACTIVE SUSPENDED DELETED }
+enum ModelType { ZENGPT BROXY PROXY }
+enum MessageRole { SYSTEM USER ASSISTANT TOOL }
+enum SubscriptionStatus { ACTIVE CANCELLED EXPIRED PENDING }
+enum PaymentStatus { CREATED PENDING SUCCESS FAILED REFUNDED }
+enum RedeemType { CREDITS SUBSCRIPTION PRO }
+enum RedeemStatus { ACTIVE DISABLED EXPIRED }
+enum DeviceStatus { TRUSTED UNVERIFIED REVOKED }
+enum ChallengeType { EMAIL PHONE PASSWORD_RESET }
+
+model User {
+  id            String       @id @default(cuid())
+  name          String?
+  email         String?      @unique
+  phone         String?      @unique
+  passwordHash  String?
+  role          Role         @default(USER)
+  status        UserStatus   @default(ACTIVE)
+  emailVerified DateTime?
+  phoneVerified DateTime?
+  credits       Int          @default(0)
+  chats         Chat[]
+  devices       Device[]
+  sessions      Session[]
+  subscriptions Subscription[]
+  payments      Payment[]
+  redemptions   RedeemRedemption[]
+  creditLedger  CreditTransaction[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  @@index([role, status])
+  @@index([createdAt])
+}
+
+model Device {
+  id              String       @id @default(cuid())
+  userId          String
+  deviceName      String?
+  publicKey       String?
+  fingerprintHash String?
+  status          DeviceStatus @default(UNVERIFIED)
+  lastSeenAt      DateTime?
+  createdAt       DateTime     @default(now())
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions        Session[]
+  @@index([userId, status])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  deviceId  String?
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device    Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  @@index([userId, expiresAt])
+}
+
+model VerificationChallenge {
+  id          String         @id @default(cuid())
+  destination String
+  type        ChallengeType
+  codeHash    String
+  attempts    Int            @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  @@index([destination, type])
+}
+
+model Chat {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String    @default("New conversation")
+  model     ModelType @default(ZENGPT)
+  archived  Boolean   @default(false)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  @@index([userId, updatedAt])
+}
+
+model Message {
+  id           String      @id @default(cuid())
+  chatId       String
+  role         MessageRole
+  content      String      @db.Text
+  model        ModelType?
+  attachments  Json?
+  metadata     Json?
+  inputTokens  Int         @default(0)
+  outputTokens Int         @default(0)
+  chat         Chat        @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+  @@index([chatId, createdAt])
+}
+
+model ModelConfig {
+  id              String    @id @default(cuid())
+  type            ModelType @unique
+  enabled         Boolean   @default(true)
+  displayName     String
+  systemPrompt    String    @db.Text
+  temperature     Float     @default(0.7)
+  maxTokens       Int       @default(4096)
+  contextWindow   Int       @default(8192)
+  provider        String
+  endpoint        String
+  modelIdentifier String
+  apiKeyRef       String?
+  requestsPerMin  Int       @default(30)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Subscription {
+  id         String             @id @default(cuid())
+  userId     String
+  planName   String
+  status     SubscriptionStatus @default(PENDING)
+  pricePaise Int
+  currency   String             @default("INR")
+  startsAt   DateTime?
+  expiresAt  DateTime?
+  createdAt  DateTime           @default(now())
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments   Payment[]
+  @@index([userId, status])
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  userId           String
+  subscriptionId   String?
+  gateway          String
+  gatewayOrderId   String?       @unique
+  gatewayPaymentId String?       @unique
+  amountPaise      Int
+  currency         String        @default("INR")
+  status           PaymentStatus @default(CREATED)
+  idempotencyKey   String        @unique
+  gatewayResponse  Json?
+  paidAt           DateTime?
+  createdAt        DateTime      @default(now())
+  user             User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  subscription     Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  @@index([userId, status])
+  @@index([createdAt])
+}
+
+model RedeemCode {
+  id             String              @id @default(cuid())
+  code           String              @unique
+  type           RedeemType
+  status         RedeemStatus        @default(ACTIVE)
+  creditsAmount  Int?
+  planName       String?
+  durationDays   Int?
+  maxUses        Int?
+  usedCount      Int                 @default(0)
+  maxUsesPerUser Int                 @default(1)
+  startsAt       DateTime?
+  expiresAt      DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  redemptions    RedeemRedemption[]
+  @@index([status, expiresAt])
+}
+
+model RedeemRedemption {
+  id           String     @id @default(cuid())
+  userId       String
+  redeemCodeId String
+  redeemedAt   DateTime   @default(now())
+  user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  redeemCode   RedeemCode @relation(fields: [redeemCodeId], references: [id], onDelete: Restrict)
+  @@unique([userId, redeemCodeId])
+  @@index([redeemCodeId, redeemedAt])
+}
+
+model CreditTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  amount      Int
+  reason      String
+  referenceId String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@index([userId, createdAt])
+}
+
+model UsageEvent {
+  id           String    @id @default(cuid())
+  userId       String?
+  model        ModelType?
+  inputTokens  Int       @default(0)
+  outputTokens Int       @default(0)
+  costPaise    Int       @default(0)
+  latencyMs    Int       @default(0)
+  success      Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  @@index([model, createdAt])
+  @@index([userId, createdAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  targetType  String?
+  targetId    String?
+  ipHash      String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+}
