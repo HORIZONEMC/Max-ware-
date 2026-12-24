@@ -16,6 +16,7 @@ export default function ChatPage() {
   const router = useRouter();
   const [model,setModel] = useState<ModelId>("ZENGPT");
   const [messages,setMessages] = useState<Message[]>([]);
+  const [chatId,setChatId] = useState<string | undefined>(undefined);
   const [input,setInput] = useState("");
   const [busy,setBusy] = useState(false);
   const [email,setEmail] = useState("");
@@ -47,7 +48,7 @@ export default function ChatPage() {
       const response = await fetch("/api/chat",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({model,messages:nextMessages}),
+        body:JSON.stringify({model,chatId,messages:nextMessages}),
       });
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(()=>({}));
@@ -66,7 +67,8 @@ export default function ChatPage() {
           if (!line.startsWith("data:")) continue;
           const raw = line.slice(5).trim();
           if (!raw || raw === "[DONE]") continue;
-          const eventData = JSON.parse(raw) as {delta?:string;error?:string};
+          const eventData = JSON.parse(raw) as {delta?:string;error?:string;chatId?:string};
+          if (eventData.chatId) setChatId(eventData.chatId);
           if (eventData.error) throw new Error(eventData.error);
           if (eventData.delta) {
             setMessages(current => {
