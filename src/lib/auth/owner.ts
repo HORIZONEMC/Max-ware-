@@ -33,6 +33,9 @@ export async function requireOwnerIdentity(request: Request) {
 
   const cookieHeader = request.headers.get("cookie") ?? "";
   const cookieToken = cookieHeader.split(";").map(part => part.trim()).find(part => part.startsWith("zenx_owner_device="))?.slice("zenx_owner_device=".length);
+  const { data: activeProfile, error: profileError } = await auth.supabase.from("profiles").select("status").eq("id", auth.user.id).maybeSingle();
+  if (profileError || activeProfile?.status !== "ACTIVE") return null;
+
   const deviceToken = request.headers.get("x-owner-device-token") ?? (cookieToken ? decodeURIComponent(cookieToken) : "");
   if (!(await verifyDeviceToken(deviceToken))) return null;
 
