@@ -31,7 +31,9 @@ export async function requireOwnerIdentity(request: Request) {
   const phoneMatches = auth.user.phone && normalizePhone(auth.user.phone) === normalizePhone(ownerPhone);
   if (!emailMatches || !phoneMatches || !auth.user.email_confirmed_at || !auth.user.phone_confirmed_at) return null;
 
-  const deviceToken = request.headers.get("x-owner-device-token") ?? "";
+  const cookieHeader = request.headers.get("cookie") ?? "";
+  const cookieToken = cookieHeader.split(";").map(part => part.trim()).find(part => part.startsWith("zenx_owner_device="))?.slice("zenx_owner_device=".length);
+  const deviceToken = request.headers.get("x-owner-device-token") ?? (cookieToken ? decodeURIComponent(cookieToken) : "");
   if (!(await verifyDeviceToken(deviceToken))) return null;
 
   return auth;
