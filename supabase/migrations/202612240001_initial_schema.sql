@@ -475,3 +475,23 @@ using (
 
 -- A single owner identity is permitted. The partial unique index closes bootstrap races.
 create unique index "profiles_single_owner_idx" on public.profiles (role) where role = 'OWNER';
+
+
+-- Exact all-time metrics for the owner dashboard; only service_role may execute this function.
+create or replace function public.owner_analytics()
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'users', (select count(*) from public.profiles),
+    'conversations', (select count(*) from public."Chat"),
+    'paymentRecords', (select count(*) from public."Payment"),
+    'usageEvents', (select count(*) from public."UsageEvent"),
+    'revenuePaise', (select coalesce(sum("amountPaise"), 0) from public."Payment" where status = 'SUCCESS'),
+    'currency', 'INR'
+  );
+$$;
+revoke all on function public.owner_analytics() from public, anon, authenticated;
+grant execute on function public.owner_analytics() to service_role;
