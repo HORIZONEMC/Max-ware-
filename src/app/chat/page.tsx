@@ -18,6 +18,7 @@ const models: { id: ModelId; name: string; subtitle: string }[] = [
 export default function ChatPage() {
   const router = useRouter();
   const [model,setModel] = useState<ModelId>("ZENGPT");
+  const [webSearch,setWebSearch] = useState(false);
   const [messages,setMessages] = useState<Message[]>([]);
   const [chatId,setChatId] = useState<string | undefined>(undefined);
   const [input,setInput] = useState("");
@@ -89,7 +90,7 @@ export default function ChatPage() {
       const response = await fetch("/api/chat",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({model,chatId,messages:nextMessages,attachments:outgoingAttachments}),
+        body:JSON.stringify({model,chatId,messages:nextMessages,attachments:outgoingAttachments,webSearch}),
       });
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(()=>({}));
@@ -142,7 +143,7 @@ export default function ChatPage() {
     </header>
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4">
       <div className="flex flex-wrap gap-2 py-5">
-        {models.map(item=><button key={item.id} onClick={()=>setModel(item.id)} className={model===item.id?"rounded-xl border border-violet-400/50 bg-violet-500/15 px-4 py-2 text-left":"rounded-xl border border-white/10 px-4 py-2 text-left hover:bg-white/5"}>
+        {models.map(item=><button key={item.id} onClick={()=>{setModel(item.id);if(item.id!=="PROXY")setWebSearch(false);}} className={model===item.id?"rounded-xl border border-violet-400/50 bg-violet-500/15 px-4 py-2 text-left":"rounded-xl border border-white/10 px-4 py-2 text-left hover:bg-white/5"}>
           <span className="block text-sm font-medium">{item.name}</span><span className="block text-xs text-zinc-500">{item.subtitle}</span>
         </button>)}
       </div>
