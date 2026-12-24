@@ -19,7 +19,7 @@ async function verifyDeviceToken(token: string) {
   return mismatch === 0;
 }
 
-export async function requireOwner(request: Request) {
+export async function requireOwnerIdentity(request: Request) {
   const auth = await requireAuthenticatedUser();
   if (!auth) return null;
 
@@ -31,6 +31,16 @@ export async function requireOwner(request: Request) {
   const phoneMatches = auth.user.phone && normalizePhone(auth.user.phone) === normalizePhone(ownerPhone);
   if (!emailMatches || !phoneMatches || !auth.user.email_confirmed_at || !auth.user.phone_confirmed_at) return null;
 
+  const deviceToken = request.headers.get("x-owner-device-token") ?? "";
+  if (!(await verifyDeviceToken(deviceToken))) return null;
+
+  return auth;
+}
+
+export async function requireOwner(request: Request) {
+  const auth = await requireOwnerIdentity(request);
+  if (!auth) return null;
+
   const { data: profile, error } = await auth.supabase
     .from("profiles")
     .select("role,status")
@@ -38,9 +48,5 @@ export async function requireOwner(request: Request) {
     .maybeSingle();
 
   if (error || profile?.role !== "OWNER" || profile.status !== "ACTIVE") return null;
-
-  const deviceToken = request.headers.get("x-owner-device-token") ?? "";
-  if (!(await verifyDeviceToken(deviceToken))) return null;
-
   return { ...auth, profile };
 }
