@@ -1,0 +1,300 @@
+-- ZENX AI initial Supabase migration.
+-- Auth users are the identity source. Application profile roles are never client-writable.
+
+create type public."Role" as enum ('USER','MODERATOR','ADMIN','OWNER');
+create type public."UserStatus" as enum ('ACTIVE','SUSPENDED','DELETED');
+create type public."ModelType" as enum ('ZENGPT','BROXY','PROXY');
+create type public."MessageRole" as enum ('SYSTEM','USER','ASSISTANT','TOOL');
+create type public."SubscriptionStatus" as enum ('ACTIVE','CANCELLED','EXPIRED','PENDING');
+create type public."PaymentStatus" as enum ('CREATED','PENDING','SUCCESS','FAILED','REFUNDED');
+create type public."RedeemType" as enum ('CREDITS','SUBSCRIPTION','PRO');
+create type public."RedeemStatus" as enum ('ACTIVE','DISABLED','EXPIRED');
+create type public."DeviceStatus" as enum ('TRUSTED','UNVERIFIED','REVOKED');
+create type public."ChallengeType" as enum ('EMAIL','PHONE','PASSWORD_RESET');
+
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  name text,
+  email text unique,
+  phone text unique,
+  "passwordHash" text,
+  role public."Role" not null default 'USER',
+  status public."UserStatus" not null default 'ACTIVE',
+  "emailVerified" timestamptz,
+  "phoneVerified" timestamptz,
+  credits integer not null default 0 check (credits >= 0),
+  "createdAt" timestamptz not null default now(),
+  "updatedAt" timestamptz not null default now()
+);
+
+create table public."Device" (
+  id text primary key,
+  "userId" uuid not null references public.profiles(id) on delete cascade,
+  "deviceName" text,
+  "publicKey" text,
+  "fingerprintHash" text,
+  status public."DeviceStatus" not null default 'UNVERIFIED',
+  "lastSeenAt" timestamptz,
+  "createdAt" timestamptz not null default now()
+);
+
+create table public."Session" (
+  id text primary key,
+  "userId" uuid not null references public.profiles(id) on delete cascade,
+  "deviceId" text references public."Device"(id) on delete set null,
+  "tokenHash" text not null unique,
+  "expiresAt" timestamptz not null,
+  "revokedAt" timestamptz,
+  "createdAt" timestamptz not null default now()
+);
+
+create table public."VerificationChallenge" (
+  id text primary key,
+  destination text not null,
+  type public."ChallengeType" not null,
+  "codeHash" text not null,
+  attempts integer not null default 0 check (attempts >= 0),
+  "expiresAt" timestamptz not null,
+  "consumedAt" timestamptz,
+  "createdAt" timestamptz not null default now()
+);
+
+create table public."Chat" (
+  id text primary key,
+  "userId" uuid not null references public.profiles(id) on delete cascade,
+  title text not null default 'New conversation',
+  model public."ModelType" not null default 'ZENGPT',
+  archived boolean not null default false,
+  "createdAt" timestamptz not null default now(),
+  "updatedAt" timestamptz not null default now()
+);
+
+create table public."Message" (
+  id text primary key,
+  "chatId" text not null references public."Chat"(id) on delete cascade,
+  role public."MessageRole" not null,
+  content text not null,
+  model public."ModelType",
+  attachments jsonb,
+  metadata jsonb,
+  "inputTokens" integer not null default 0,
+  "outputTokens" integer not null default 0,
+  "createdAt" timestamptz not null default now()
+);
+
+create table public."ModelConfig" (
+  id text primary key,
+  type public."ModelType" not null unique,
+  enabled boolean not null default true,
+  "displayName" text not null,
+  "systemPrompt" text not null,
+  temperature double precision not null default 0.7 check (temperature between 0 and 2),
+  "maxTokens" integer not null default 4096,
+  "contextWindow" integer not null default 8192,
+  provider text not null,
+  endpoint text not null,
+  "modelIdentifier" text not null,
+  "apiKeyRef" text,
+  "requestsPerMin" integer not null default 30,
+  "createdAt" timestamptz not null default now(),
+  "updatedAt" timestamptz not null default now()
+);
+
+create table public."Subscription" (
+  id text primary key,
+  "userId" uuid not null references public.profiles(id) on delete cascade,
+  "planName" text not null,
+  status public."SubscriptionStatus" not null default 'PENDING',
+  "pricePaise" integer not null check ("pricePaise" >= 0),
+  currency text not null default 'INR',
+  "startsAt" timestamptz,
+  "expiresAt" timestamptz,
+  "createdAt" timestamptz not null default now()
+);
+
+create table public."Payment" (
+  id text primary key,
+  "userId" uuid not null references public.profiles(id) on delete restrict,
+  "subscriptionId" text references public."Subscription"(id) on delete set null,
+  gateway text not null,
+  "gatewayOrderId" text unique,
+  "gatewayPaymentId" text unique,
+  "amountPaise" integer not null check ("amountPaise" >= 0),
+  currency text not null default 'INR',
+  status public."PaymentStatus" not null default 'CREATED',
+  "idempotencyKey" text not null unique,
+  "gatewayResponse" jsonb,
+  "paidAt" timestamptz,
+  "createdAt" timestamptz not null default now()
+);
+
+create table public."RedeemCode" (
+  id text primary key,
+  code text not null unique,
+  type public."RedeemType" not null,
+  status public."RedeemStatus" not null default 'ACTIVE',
+  "creditsAmount" integer,
+  "planName" text,
+  "durationDays" integer,
+  "maxUses" integer,
+  "usedCount" integer not null default 0,
+  "maxUsesPerUser" integer not null default 1,
+  "startsAt" timestamptz,
+  "expiresAt" timestamptz,
+  "createdAt" timestamptz not null default now(),
+  "updatedAt" timestamptz not null default now(),
+  check ("maxUses" is null or "maxUses" > 0),
+  check ("maxUsesPerUser" > 0),
+  check ("creditsAmount" is null or "creditsAmount" >= 0)
+);
+
+create table public."RedeemRedemption" (
+  id text primary key,
+  "userId" uuid not null references public.profiles(id) on delete restrict,
+  "redeemCodeId" text not null references public."RedeemCode"(id) on delete restrict,
+  "redeemedAt" timestamptz not null default now(),
+  unique ("userId", "redeemCodeId")
+);
+
+create table public."CreditTransaction" (
+  id text primary key,
+  "userId" uuid not null references public.profiles(id) on delete restrict,
+  amount integer not null,
+  reason text not null,
+  "referenceId" text,
+  "createdAt" timestamptz not null default now()
+);
+
+create table public."UsageEvent" (
+  id text primary key,
+  "userId" uuid,
+  model public."ModelType",
+  "inputTokens" integer not null default 0,
+  "outputTokens" integer not null default 0,
+  "costPaise" integer not null default 0,
+  "latencyMs" integer not null default 0,
+  success boolean not null default true,
+  "createdAt" timestamptz not null default now()
+);
+
+create table public."AuditLog" (
+  id text primary key,
+  "actorUserId" uuid,
+  action text not null,
+  "targetType" text,
+  "targetId" text,
+  "ipHash" text,
+  metadata jsonb,
+  "createdAt" timestamptz not null default now()
+);
+
+create index "Device_userId_status_idx" on public."Device"("userId", status);
+create index "Session_userId_expiresAt_idx" on public."Session"("userId", "expiresAt");
+create index "VerificationChallenge_destination_type_idx" on public."VerificationChallenge"(destination, type);
+create index "Chat_userId_updatedAt_idx" on public."Chat"("userId", "updatedAt");
+create index "Message_chatId_createdAt_idx" on public."Message"("chatId", "createdAt");
+create index "Subscription_userId_status_idx" on public."Subscription"("userId", status);
+create index "Payment_userId_status_idx" on public."Payment"("userId", status);
+create index "Payment_createdAt_idx" on public."Payment"("createdAt");
+create index "RedeemCode_status_expiresAt_idx" on public."RedeemCode"(status, "expiresAt");
+create index "RedeemRedemption_code_redeemedAt_idx" on public."RedeemRedemption"("redeemCodeId", "redeemedAt");
+create index "CreditTransaction_userId_createdAt_idx" on public."CreditTransaction"("userId", "createdAt");
+create index "UsageEvent_model_createdAt_idx" on public."UsageEvent"(model, "createdAt");
+create index "UsageEvent_userId_createdAt_idx" on public."UsageEvent"("userId", "createdAt");
+create index "AuditLog_actor_createdAt_idx" on public."AuditLog"("actorUserId", "createdAt");
+create index "AuditLog_action_createdAt_idx" on public."AuditLog"(action, "createdAt");
+
+-- Create profile rows from verified Supabase Auth identities. Client cannot choose role or credits.
+create or replace function public.handle_new_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, name, email, phone, "emailVerified", "phoneVerified")
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'display_name', ''),
+    new.email,
+    new.phone,
+    new.email_confirmed_at,
+    new.phone_confirmed_at
+  )
+  on conflict (id) do update set
+    email = excluded.email,
+    phone = excluded.phone,
+    "emailVerified" = excluded."emailVerified",
+    "phoneVerified" = excluded."phoneVerified";
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+after insert or update of email, phone, email_confirmed_at, phone_confirmed_at
+on auth.users
+for each row execute procedure public.handle_new_auth_user();
+
+-- RLS: user-owned records are isolated. Sensitive administrative and billing mutations
+-- are performed only by trusted server code using the Supabase service role.
+alter table public.profiles enable row level security;
+alter table public."Device" enable row level security;
+alter table public."Session" enable row level security;
+alter table public."VerificationChallenge" enable row level security;
+alter table public."Chat" enable row level security;
+alter table public."Message" enable row level security;
+alter table public."ModelConfig" enable row level security;
+alter table public."Subscription" enable row level security;
+alter table public."Payment" enable row level security;
+alter table public."RedeemCode" enable row level security;
+alter table public."RedeemRedemption" enable row level security;
+alter table public."CreditTransaction" enable row level security;
+alter table public."UsageEvent" enable row level security;
+alter table public."AuditLog" enable row level security;
+
+create policy "profile_select_self" on public.profiles
+for select to authenticated using (id = (select auth.uid()));
+create policy "profile_update_name_self" on public.profiles
+for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+grant select on public.profiles to authenticated;
+grant update (name) on public.profiles to authenticated;
+
+create policy "chat_select_own" on public."Chat"
+for select to authenticated using ("userId" = (select auth.uid()));
+create policy "chat_insert_own" on public."Chat"
+for insert to authenticated with check ("userId" = (select auth.uid()));
+create policy "chat_update_own" on public."Chat"
+for update to authenticated using ("userId" = (select auth.uid())) with check ("userId" = (select auth.uid()));
+create policy "chat_delete_own" on public."Chat"
+for delete to authenticated using ("userId" = (select auth.uid()));
+grant select, insert, update, delete on public."Chat" to authenticated;
+
+create policy "message_select_own_chat" on public."Message"
+for select to authenticated using (exists (
+  select 1 from public."Chat" c where c.id = "Message"."chatId" and c."userId" = (select auth.uid())
+));
+create policy "message_insert_own_chat" on public."Message"
+for insert to authenticated with check (exists (
+  select 1 from public."Chat" c where c.id = "Message"."chatId" and c."userId" = (select auth.uid())
+));
+create policy "message_delete_own_chat" on public."Message"
+for delete to authenticated using (exists (
+  select 1 from public."Chat" c where c.id = "Message"."chatId" and c."userId" = (select auth.uid())
+));
+grant select, insert, delete on public."Message" to authenticated;
+
+create policy "subscription_select_own" on public."Subscription"
+for select to authenticated using ("userId" = (select auth.uid()));
+grant select on public."Subscription" to authenticated;
+create policy "payment_select_own" on public."Payment"
+for select to authenticated using ("userId" = (select auth.uid()));
+grant select on public."Payment" to authenticated;
+create policy "redemption_select_own" on public."RedeemRedemption"
+for select to authenticated using ("userId" = (select auth.uid()));
+grant select on public."RedeemRedemption" to authenticated;
+create policy "credit_ledger_select_own" on public."CreditTransaction"
+for select to authenticated using ("userId" = (select auth.uid()));
+grant select on public."CreditTransaction" to authenticated;
+
+-- No authenticated-user policies or grants are intentionally created for device/session
+-- security data, verification challenges, model secrets, redeem codes, usage, or audit logs.
