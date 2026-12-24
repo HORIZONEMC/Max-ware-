@@ -33,7 +33,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     let active = true;
-    getSupabaseBrowserClient().auth.getUser().then((result: { data: { user: { email: string | null; phone: string | null } | null } }) => {
+    getSupabaseBrowserClient().auth.getUser().then((result) => {
       if (!active) return;
       if (!result.data.user) router.replace("/login");
       else {
