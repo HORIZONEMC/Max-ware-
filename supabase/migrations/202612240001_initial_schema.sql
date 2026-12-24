@@ -602,6 +602,16 @@ begin
     return current_balance;
   end if;
 
+  -- An active subscription includes chat usage; paid subscribers do not consume credits.
+  if exists (
+    select 1 from public."Subscription"
+    where "userId" = input_user_id
+      and status = 'ACTIVE'
+      and ("expiresAt" is null or "expiresAt" > now())
+  ) then
+    return current_balance;
+  end if;
+
   if current_balance < input_amount then raise exception 'insufficient_credits'; end if;
 
   update public.profiles set credits = credits - input_amount, "updatedAt" = now()
