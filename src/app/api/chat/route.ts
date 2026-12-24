@@ -130,7 +130,7 @@ export async function POST(request: Request) {
   if (saveUserError) return NextResponse.json({ error: "Unable to save message." }, { status: 500 });
 
   const providerMessages: ChatMessage[] = input.messages.map((message) => {
-    if (message.role === "user" && message === lastUserMessage && attachments.length) {
+    if (message.role === "user" && message === lastUserMessage && (attachments.length > 0 || input.webSearch)) {
       return { role: "user", content: contentParts };
     }
     return { role: message.role, content: message.content };
