@@ -135,7 +135,7 @@ export default function ChatPage() {
 
   return <main className="flex min-h-screen flex-col">
     <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-7">
-      <div className="flex items-center gap-4"><a href="/" className="font-semibold">ZENX <span className="text-violet-400">AI</span></a><a href="/history" className="text-xs text-zinc-400 hover:text-white">History</a><a href="/redeem" className="text-xs text-zinc-400 hover:text-white">Redeem</a></div>
+      <div className="flex items-center gap-4"><a href="/" className="font-semibold">ZENX <span className="text-violet-400">AI</span></a><a href="/history" className="text-xs text-zinc-400 hover:text-white">History</a><a href="/redeem" className="text-xs text-zinc-400 hover:text-white">Redeem</a><a href="/subscription" className="text-xs text-zinc-400 hover:text-white">Plans</a></div>
       <div className="flex items-center gap-3 text-xs text-zinc-400"><span className="hidden sm:inline">{email}</span><button onClick={signOut} className="rounded-lg border border-white/10 px-3 py-2 hover:bg-white/5">Sign out</button></div>
     </header>
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4">
