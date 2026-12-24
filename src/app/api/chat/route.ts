@@ -159,7 +159,7 @@ export async function POST(request: Request) {
       request.signal.addEventListener("abort", onAbort, { once: true });
       let assistantText = "";
       try {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ chatId })}\n\n`));
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ chatId, creditsRemaining })}\n\n`));
         for await (const delta of streamModelCompletion(input.model, providerMessages, abortController.signal)) {
           assistantText += delta;
           controller.enqueue(encoder.encode(`data: ${JSON.stringify({ delta })}\n\n`));
