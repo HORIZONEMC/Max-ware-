@@ -115,6 +115,9 @@ create table public."Payment" (
   id text primary key,
   "userId" uuid not null references public.profiles(id) on delete restrict,
   "subscriptionId" text references public."Subscription"(id) on delete set null,
+  "planId" text,
+  "creditAmount" integer,
+  "durationDays" integer,
   gateway text not null,
   "gatewayOrderId" text unique,
   "gatewayPaymentId" text unique,
@@ -495,3 +498,70 @@ as $$
 $$;
 revoke all on function public.owner_analytics() from public, anon, authenticated;
 grant execute on function public.owner_analytics() to service_role;
+
+
+-- Settle captured Razorpay payments exactly once and apply the configured reward atomically.
+create or replace function public.finalize_razorpay_payment(
+  input_order_id text,
+  input_payment_id text,
+  input_amount integer,
+  input_currency text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  payment_row public."Payment"%rowtype;
+  created_subscription_id text;
+begin
+  select * into payment_row
+  from public."Payment"
+  where gateway = 'razorpay' and "gatewayOrderId" = input_order_id
+  for update;
+
+  if not found then raise exception 'payment_order_not_found'; end if;
+  if payment_row.status = 'SUCCESS' then
+    return jsonb_build_object('success', true, 'duplicate', true);
+  end if;
+  if payment_row.status in ('REFUNDED', 'FAILED') then raise exception 'payment_not_settleable'; end if;
+  if payment_row."amountPaise" <> input_amount or payment_row.currency <> upper(input_currency) then
+    raise exception 'payment_amount_mismatch';
+  end if;
+
+  update public."Payment"
+  set status = 'SUCCESS',
+      "gatewayPaymentId" = input_payment_id,
+      "paidAt" = now()
+  where id = payment_row.id;
+
+  if coalesce(payment_row."creditAmount", 0) > 0 then
+    update public.profiles
+    set credits = credits + payment_row."creditAmount", "updatedAt" = now()
+    where id = payment_row."userId";
+    insert into public."CreditTransaction" (id, "userId", amount, reason, "referenceId")
+    values (gen_random_uuid()::text, payment_row."userId", payment_row."creditAmount", 'PAYMENT_PURCHASE', payment_row.id);
+  elsif coalesce(payment_row."durationDays", 0) > 0 then
+    created_subscription_id := gen_random_uuid()::text;
+    insert into public."Subscription" (id, "userId", "planName", status, "pricePaise", currency, "startsAt", "expiresAt")
+    values (
+      created_subscription_id,
+      payment_row."userId",
+      coalesce(payment_row."planId", 'PRO'),
+      'ACTIVE',
+      payment_row."amountPaise",
+      payment_row.currency,
+      now(),
+      now() + make_interval(days => payment_row."durationDays")
+    );
+  else
+    raise exception 'payment_reward_not_configured';
+  end if;
+
+  return jsonb_build_object('success', true, 'duplicate', false, 'subscriptionId', created_subscription_id);
+end;
+$$;
+
+revoke all on function public.finalize_razorpay_payment(text, text, integer, text) from public, anon, authenticated;
+grant execute on function public.finalize_razorpay_payment(text, text, integer, text) to service_role;
