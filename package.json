@@ -43,7 +43,7 @@
     "eslint-config-next": "^16.1.0",
     "prisma": "6.19.0",
     "tailwindcss": "^4.1.0",
-    "typescript": "^5.9.0",
+    "typescript": "^7.1.2",
     "wrangler": "^4.54.0",
     "@tailwindcss/typography": "^0.5.16",
     "@eslint/eslintrc": "^3.3.1"
