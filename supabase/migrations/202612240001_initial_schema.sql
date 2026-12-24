@@ -471,3 +471,7 @@ using (
   bucket_id = 'zenx-ai-uploads'
   and (storage.foldername(name))[1] = (select auth.uid())::text
 );
+
+
+-- A single owner identity is permitted. The partial unique index closes bootstrap races.
+create unique index "profiles_single_owner_idx" on public.profiles (role) where role = 'OWNER';
