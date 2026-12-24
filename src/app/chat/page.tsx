@@ -6,6 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { ModelId } from "@/lib/ai/types";
 
 type Message = { role: "user" | "assistant"; content: string };
+type UploadedFile = { path:string; name:string; mimeType:string; size:number };
 const models: { id: ModelId; name: string; subtitle: string }[] = [
   { id: "ZENGPT", name: "ZenGPT", subtitle: "Fast and conversational" },
   { id: "BROXY", name: "Broxy", subtitle: "Deep analysis and writing" },
@@ -18,6 +19,8 @@ export default function ChatPage() {
   const [messages,setMessages] = useState<Message[]>([]);
   const [chatId,setChatId] = useState<string | undefined>(undefined);
   const [input,setInput] = useState("");
+  const [attachments,setAttachments] = useState<UploadedFile[]>([]);
+  const [uploading,setUploading] = useState(false);
   const [busy,setBusy] = useState(false);
   const [email,setEmail] = useState("");
   const [error,setError] = useState("");
@@ -54,20 +57,37 @@ export default function ChatPage() {
       .catch(error => setError(error instanceof Error ? error.message : "Unable to open conversation."));
   }, []);
 
+  async function uploadFile(file: File) {
+    setUploading(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("file",file);
+      const response = await fetch("/api/uploads",{method:"POST",body:form});
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Upload failed.");
+      setAttachments(current=>[...current,payload.file as UploadedFile].slice(0,4));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally { setUploading(false); }
+  }
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = input.trim();
     if (!text || busy) return;
+    const outgoingAttachments = attachments;
     const nextMessages: Message[] = [...messages,{role:"user",content:text}];
     setMessages([...nextMessages,{role:"assistant",content:""}]);
     setInput("");
+    setAttachments([]);
     setBusy(true);
     setError("");
     try {
       const response = await fetch("/api/chat",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({model,chatId,messages:nextMessages}),
+        body:JSON.stringify({model,chatId,messages:nextMessages,attachments:outgoingAttachments}),
       });
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(()=>({}));
@@ -132,7 +152,7 @@ export default function ChatPage() {
       {error && <p role="alert" className="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
       <form onSubmit={send} className="sticky bottom-0 mb-5 flex gap-2 rounded-2xl border border-white/10 bg-[#11111b] p-2 shadow-2xl">
         <textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} rows={2} maxLength={12000} placeholder="Message ZENX AI…" className="max-h-40 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none placeholder:text-zinc-600"/>
-        <button disabled={busy||!input.trim()} className="self-end rounded-xl bg-violet-500 px-4 py-3 text-sm font-medium disabled:opacity-40">{busy?"…":"Send"}</button>
+        <button disabled={busy||uploading||(!input.trim()&&attachments.length===0)} className="self-end rounded-xl bg-violet-500 px-4 py-3 text-sm font-medium disabled:opacity-40">{busy?"…":"Send"}</button>
       </form>
     </div>
   </main>;
