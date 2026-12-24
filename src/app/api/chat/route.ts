@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isModelId } from "@/lib/ai/models";
 import { streamModelCompletion } from "@/lib/ai/openai-compatible";
 import { requireAuthenticatedUser } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { ChatContent, ChatMessage } from "@/lib/ai/types";
 
 export const runtime = "nodejs";
@@ -33,9 +34,18 @@ export async function POST(request: Request) {
   if (!isModelId(input.model)) return NextResponse.json({ error: "Unknown AI model." }, { status: 400 });
 
   const { supabase, user } = auth;
+  let modelLimit = 30;
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data: modelConfig } = await admin.from("ModelConfig")
+      .select("requestsPerMin").eq("type", input.model).maybeSingle();
+    if (modelConfig?.requestsPerMin) modelLimit = Math.max(1, Math.min(120, modelConfig.requestsPerMin));
+  } catch {
+    // Keep conservative default if optional admin configuration is unavailable.
+  }
   const { data: allowed, error: limitError } = await supabase.rpc("consume_user_rate_limit", {
-    bucket_name: "chat",
-    max_requests: 30,
+    bucket_name: `chat:${input.model.toLowerCase()}`,
+    max_requests: modelLimit,
     window_seconds: 60,
   });
   if (limitError) return NextResponse.json({ error: "Rate limit service unavailable." }, { status: 503 });
