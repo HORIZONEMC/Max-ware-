@@ -48,7 +48,7 @@ export default function OwnerPage() {
     <OwnerNav />
     <section className="mx-auto mt-12 max-w-xl rounded-3xl border border-white/10 bg-white/[.035] p-7">
       <h1 className="text-3xl font-semibold">Owner control center</h1>
-      <p className="mt-2 text-sm leading-6 text-zinc-400">Access requires the verified allowlisted email and phone, an OWNER database role, and the registered device token. The token is held only in this page's memory.</p>
+      <p className="mt-2 text-sm leading-6 text-zinc-400">Access requires the verified allowlisted email and phone, an OWNER database role, and the registered device token. The token is held only in this page&apos;s memory.</p>
       <label className="mt-7 block text-sm text-zinc-300">Registered device token<input type="password" autoComplete="off" value={deviceToken} onChange={event=>setDeviceToken(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 outline-none focus:border-violet-400"/></label>
       <button onClick={bootstrap} disabled={busy||deviceToken.length<32} className="mt-4 w-full rounded-xl border border-white/10 px-4 py-3 text-sm disabled:opacity-50">{busy?"Verifying…":"Activate first owner account"}</button>
       <button onClick={load} disabled={busy||deviceToken.length<32} className="mt-2 w-full rounded-xl bg-violet-500 px-4 py-3 font-medium disabled:opacity-50">{busy?"Verifying…":"Verify and load analytics"}</button>
