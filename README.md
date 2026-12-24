@@ -10,6 +10,7 @@ An original multi-model AI workspace designed for serverless deployment without 
 - Supabase Auth email/password and Indian +91 phone OTP flows
 - User-scoped PostgreSQL schema and row-level security migration
 - Authenticated SSE chat with ZenGPT, Broxy and Proxy adapters
+- 20 starter credits per account, one credit per non-subscriber response, with atomic refunds on failed generations
 - Per-user and per-model rate limiting
 - Conversation persistence, search, rename and delete
 - Private image and text-file uploads; Proxy image analysis
