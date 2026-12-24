@@ -19,6 +19,7 @@ export default function OwnerPage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Owner activation failed.");
       setNotice(payload.message ?? "Owner account activated.");
+      await fetch("/api/owner/session",{method:"POST",headers:{"x-owner-device-token":deviceToken}});
     } catch (err) { setError(err instanceof Error ? err.message : "Owner activation failed."); }
     finally { setBusy(false); }
   }
@@ -26,7 +27,9 @@ export default function OwnerPage() {
   async function load() {
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/owner/overview",{headers:{"x-owner-device-token":deviceToken}});
+      const sessionResponse = await fetch("/api/owner/session",{method:"POST",headers:{"x-owner-device-token":deviceToken}});
+      if (!sessionResponse.ok) throw new Error("Owner identity or device token verification failed.");
+      const response = await fetch("/api/owner/overview");
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Owner access denied.");
       setAnalytics(payload);
