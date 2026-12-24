@@ -447,7 +447,7 @@ values (
   'zenx-ai-uploads',
   false,
   10485760,
-  array['image/jpeg','image/png','image/webp','image/gif','application/pdf','text/plain','text/markdown']
+  array['image/jpeg','image/png','image/webp','image/gif','text/plain','text/markdown']
 )
 on conflict (id) do update set
   public = false,
