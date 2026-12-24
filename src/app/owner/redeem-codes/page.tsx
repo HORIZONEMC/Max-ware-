@@ -14,6 +14,7 @@ export default function OwnerRedeemCodesPage() {
   const [days,setDays] = useState("30");
   const [maxUses,setMaxUses] = useState("100");
   const [message,setMessage] = useState("");
+  const [usage,setUsage] = useState<{codeId:string;redemptions:Array<{id:string;userId:string;redeemedAt:string}>}|null>(null);
   const [busy,setBusy] = useState(false);
 
   async function load() {
@@ -44,6 +45,12 @@ export default function OwnerRedeemCodesPage() {
     if(!response.ok){setMessage("Unable to update code.");return;}
     await load();
   }
+  async function showUsage(code:RedeemCode) {
+    const response=await fetch(`/api/owner/redeem-codes/${code.id}/usage`);
+    const payload=await response.json();
+    if(!response.ok){setMessage(payload.error??"Unable to load usage.");return;}
+    setUsage({codeId:code.id,redemptions:payload.redemptions??[]});
+  }
   async function remove(code:RedeemCode) {
     if(!window.confirm(`Delete or revoke ${code.code}?`)) return;
     const response=await fetch(`/api/owner/redeem-codes/${code.id}`,{method:"DELETE"});
@@ -66,7 +73,7 @@ export default function OwnerRedeemCodesPage() {
     {message&&<p role="status" className="mt-4 rounded-xl bg-violet-500/10 p-3 text-sm text-violet-200">{message}</p>}
     <section className="mt-8 space-y-3">{codes.map(code=><article key={code.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-4">
       <div><p className="font-mono font-semibold">{code.code}</p><p className="mt-1 text-xs text-zinc-500">{code.type} · {code.usedCount}/{code.maxUses??"∞"} used · {code.status}</p></div>
-      <div className="flex gap-2"><button onClick={()=>changeStatus(code,code.status==="ACTIVE"?"DISABLED":"ACTIVE")} className="rounded-lg border border-white/10 px-3 py-2 text-xs">{code.status==="ACTIVE"?"Disable":"Enable"}</button><button onClick={()=>remove(code)} className="rounded-lg border border-red-400/20 px-3 py-2 text-xs text-red-300">Delete / revoke</button></div>
+      <div className="flex gap-2"><button onClick={()=>showUsage(code)} className="rounded-lg border border-white/10 px-3 py-2 text-xs">Usage</button><button onClick={()=>changeStatus(code,code.status==="ACTIVE"?"DISABLED":"ACTIVE")} className="rounded-lg border border-white/10 px-3 py-2 text-xs">{code.status==="ACTIVE"?"Disable":"Enable"}</button><button onClick={()=>remove(code)} className="rounded-lg border border-red-400/20 px-3 py-2 text-xs text-red-300">Delete / revoke</button></div>
     </article>)}</section>
   </main>;
 }
