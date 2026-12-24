@@ -33,11 +33,11 @@ export default function ChatPage() {
 
   useEffect(() => {
     let active = true;
-    getSupabaseBrowserClient().auth.getUser().then(({data}) => {
+    getSupabaseBrowserClient().auth.getUser().then((result: { data: { user: { email: string | null; phone: string | null } | null } }) => {
       if (!active) return;
-      if (!data.user) router.replace("/login");
+      if (!result.data.user) router.replace("/login");
       else {
-        setEmail(data.user.email ?? data.user.phone ?? "Account");
+        setEmail(result.data.user.email ?? result.data.user.phone ?? "Account");
         fetch("/api/account").then(response=>response.json()).then(payload=>setCredits(payload.profile?.credits ?? null)).catch(()=>setCredits(null));
       }
     }).catch(() => router.replace("/login"));
