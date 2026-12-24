@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     }
 
     if (attachment.mimeType.startsWith("image/")) {
-      if (input.model !== "PROXY") return NextResponse.json({ error: "Select Proxy to analyze images." }, { status: 400 });
+      if (modelId !== "PROXY") return NextResponse.json({ error: "Select Proxy to analyze images." }, { status: 400 });
       if (!["image/jpeg","image/png","image/webp","image/gif"].includes(attachment.mimeType)) {
         return NextResponse.json({ error: "Unsupported image format." }, { status: 415 });
       }
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
       id: chatId,
       userId: user.id,
       title: lastUserMessage.content.slice(0, 72),
-      model: input.model,
+      model: modelId,
     });
     if (error) return NextResponse.json({ error: "Unable to create conversation." }, { status: 500 });
   }
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
     chatId,
     role: "USER",
     content: lastUserMessage.content,
-    model: input.model,
+    model: modelId,
     attachments: attachments.length ? attachments : null,
   });
   if (saveUserError) {
@@ -169,20 +169,20 @@ export async function POST(request: Request) {
         if (assistantText) {
           await supabase.from("Message").insert({
             id: crypto.randomUUID(), chatId, role: "ASSISTANT",
-            content: assistantText, model: input.model,
+            content: assistantText, model: modelId,
           });
           await supabase.from("Chat").update({ updatedAt: new Date().toISOString() }).eq("id", chatId);
         } else {
           await admin.rpc("refund_chat_credit", { input_user_id: user.id, input_request_id: requestId, input_amount: 1 });
         }
-        await admin.from("UsageEvent").insert({ id: crypto.randomUUID(), userId: user.id, model: input.model, latencyMs: Date.now() - startedAt, success: true });
+        await admin.from("UsageEvent").insert({ id: crypto.randomUUID(), userId: user.id, model: modelId, latencyMs: Date.now() - startedAt, success: true });
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       } catch {
-        await admin.from("UsageEvent").insert({ id: crypto.randomUUID(), userId: user.id, model: input.model, latencyMs: Date.now() - startedAt, success: false });
+        await admin.from("UsageEvent").insert({ id: crypto.randomUUID(), userId: user.id, model: modelId, latencyMs: Date.now() - startedAt, success: false });
         if (assistantText) {
           await supabase.from("Message").insert({
             id: crypto.randomUUID(), chatId, role: "ASSISTANT",
-            content: assistantText, model: input.model,
+            content: assistantText, model: modelId,
           });
         } else {
           await admin.rpc("refund_chat_credit", {
