@@ -489,6 +489,7 @@ set search_path = public
 as $$
   select jsonb_build_object(
     'users', (select count(*) from public.profiles),
+    'activeUsers', (select count(distinct "userId") from public."Device" where "lastSeenAt" > now() - interval '5 minutes'),
     'conversations', (select count(*) from public."Chat"),
     'paymentRecords', (select count(*) from public."Payment"),
     'usageEvents', (select count(*) from public."UsageEvent"),
