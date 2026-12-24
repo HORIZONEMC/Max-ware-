@@ -37,3 +37,10 @@ jobs:
         run: npm run lint
       - name: Build Next.js application
         run: npm run build
+      - name: Capture dependency audit report
+        run: npm audit --json > npm-audit.json || true
+      - name: Upload dependency audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: npm-audit.json
