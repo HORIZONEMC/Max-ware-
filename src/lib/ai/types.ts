@@ -1,9 +1,15 @@
 export type ModelId = "ZENGPT" | "BROXY" | "PROXY";
 export type ChatRole = "system" | "user" | "assistant";
+export type ChatContent =
+  | string
+  | Array<
+      | { type: "text"; text: string }
+      | { type: "image_url"; image_url: { url: string } }
+    >;
 
 export interface ChatMessage {
   role: ChatRole;
-  content: string;
+  content: ChatContent;
 }
 
 export interface ModelRequest {
