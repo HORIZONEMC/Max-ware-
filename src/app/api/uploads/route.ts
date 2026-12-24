@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
   "image/jpeg", "image/png", "image/webp", "image/gif",
-  "application/pdf", "text/plain", "text/markdown",
+  "text/plain", "text/markdown",
 ]);
 
 function safeFilename(name: string) {
@@ -34,6 +34,16 @@ export async function POST(request: Request) {
   if (!(file instanceof File)) return NextResponse.json({ error: "Choose a file to upload." }, { status: 400 });
   if (file.size < 1 || file.size > MAX_BYTES) return NextResponse.json({ error: "Files must be smaller than 10 MB." }, { status: 413 });
   if (!ALLOWED_TYPES.has(file.type)) return NextResponse.json({ error: "This file type is not supported." }, { status: 415 });
+
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const starts = (...bytes: number[]) => bytes.every((byte, index) => head[index] === byte);
+  const imageValid = file.type === "image/jpeg" ? starts(0xff,0xd8,0xff)
+    : file.type === "image/png" ? starts(0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a)
+    : file.type === "image/gif" ? new TextDecoder().decode(head.slice(0,6)).startsWith("GIF8")
+    : file.type === "image/webp" ? new TextDecoder().decode(head.slice(0,4)) === "RIFF" && new TextDecoder().decode(head.slice(8,12)) === "WEBP"
+    : file.type === "text/plain" || file.type === "text/markdown" ? !head.includes(0)
+    : false;
+  if (!imageValid) return NextResponse.json({ error: "File content does not match an allowed format." }, { status: 415 });
 
   const path = `${auth.user.id}/${crypto.randomUUID()}-${safeFilename(file.name)}`;
   const { error } = await auth.supabase.storage.from("zenx-ai-uploads").upload(path, file, {
