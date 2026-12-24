@@ -275,3 +275,14 @@ model AuditLog {
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
 }
+
+
+model RateLimitBucket {
+  id          String   @id @default(cuid())
+  userId      String   @db.Uuid
+  bucket      String
+  windowStart DateTime
+  requestCount Int     @default(0)
+  @@unique([userId, bucket])
+  @@index([windowStart])
+}
