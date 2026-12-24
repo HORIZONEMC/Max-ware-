@@ -8,16 +8,61 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-enum Role { USER MODERATOR ADMIN OWNER }
-enum UserStatus { ACTIVE SUSPENDED DELETED }
-enum ModelType { ZENGPT BROXY PROXY }
-enum MessageRole { SYSTEM USER ASSISTANT TOOL }
-enum SubscriptionStatus { ACTIVE CANCELLED EXPIRED PENDING }
-enum PaymentStatus { CREATED PENDING SUCCESS FAILED REFUNDED }
-enum RedeemType { CREDITS SUBSCRIPTION PRO }
-enum RedeemStatus { ACTIVE DISABLED EXPIRED }
-enum DeviceStatus { TRUSTED UNVERIFIED REVOKED }
-enum ChallengeType { EMAIL PHONE PASSWORD_RESET }
+enum Role {
+  USER
+  MODERATOR
+  ADMIN
+  OWNER
+}
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+enum ModelType {
+  ZENGPT
+  BROXY
+  PROXY
+}
+enum MessageRole {
+  SYSTEM
+  USER
+  ASSISTANT
+  TOOL
+}
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  PENDING
+}
+enum PaymentStatus {
+  CREATED
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+enum RedeemType {
+  CREDITS
+  SUBSCRIPTION
+  PRO
+}
+enum RedeemStatus {
+  ACTIVE
+  DISABLED
+  EXPIRED
+}
+enum DeviceStatus {
+  TRUSTED
+  UNVERIFIED
+  REVOKED
+}
+enum ChallengeType {
+  EMAIL
+  PHONE
+  PASSWORD_RESET
+}
 
 model User {
   id            String       @id @default(cuid())
