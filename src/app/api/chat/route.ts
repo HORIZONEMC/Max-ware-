@@ -4,7 +4,7 @@ import { isModelId } from "@/lib/ai/models";
 import { streamModelCompletion } from "@/lib/ai/openai-compatible";
 import { requireAuthenticatedUser } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { ChatContent, ChatMessage } from "@/lib/ai/types";
+import type { ChatMessage } from "@/lib/ai/types";
 import { searchWeb } from "@/lib/search/provider";
 
 export const runtime = "nodejs";
