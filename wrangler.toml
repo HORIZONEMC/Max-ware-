@@ -11,3 +11,6 @@ binding = "ASSETS"
 
 [observability]
 enabled = true
+
+[vars]
+NEXT_PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_ZIiVWOH-glFNRCXxRnTaaQ_HJZEzJk5"
