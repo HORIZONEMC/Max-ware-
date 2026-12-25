@@ -1,18 +1,14 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-// Use the confirmed Supabase project URL directly in the browser bundle.
-// NEXT_PUBLIC_* values can be missing or malformed in a Cloudflare build.
+// Supabase publishable keys are designed to be exposed in browser clients.
 const SUPABASE_URL = "https://thtbrlhbubcqsddqqubk.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_ZIiVWOH-glFNRCXxRnTaaQ_HJZEzJk5";
 
 let browserClient: SupabaseClient | undefined;
 
 export function getSupabaseBrowserClient(): SupabaseClient {
   if (browserClient) return browserClient;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!anonKey) {
-    throw new Error("Authentication service is not configured. Check NEXT_PUBLIC_SUPABASE_ANON_KEY.");
-  }
-  browserClient = createBrowserClient(SUPABASE_URL, anonKey);
+  browserClient = createBrowserClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   return browserClient;
 }
