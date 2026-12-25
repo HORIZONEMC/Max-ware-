@@ -1,3 +1,4 @@
+
 name: Run Supabase SQL migration
 
 on:
@@ -24,10 +25,16 @@ jobs:
 
       - name: Run initial Supabase migration
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGHOST: aws-1-eu-west-1.pooler.supabase.com
+          PGPORT: "5432"
+          PGDATABASE: postgres
+          PGUSER: postgres.thtbrlhbubcqsddqqubk
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGSSLMODE: require
         run: |
-          if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "Missing repository secret: SUPABASE_DB_URL"
+          if [ -z "$PGPASSWORD" ]; then
+            echo "Missing repository secret: SUPABASE_DB_PASSWORD"
             exit 1
           fi
-          psql "$SUPABASE_DB_URL" -X --set ON_ERROR_STOP=1 --single-transaction --file supabase/migrations/202612240001_initial_schema.sql
+          psql -X --set ON_ERROR_STOP=1 --single-transaction --file supabase/migrations/202612240001_initial_schema.sql
+          
